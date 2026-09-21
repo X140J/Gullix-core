@@ -1,0 +1,92 @@
+package JettyNat
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"net"
+	"time"
+
+	"core/auth"
+	"core/jetty_grpc"
+	"core/logger"
+)
+
+type jettyControlServer struct {
+	info *Info
+	jetty_grpc.UnimplementedControlServiceServer
+}
+
+func (j *jettyControlServer) SendCommand(c context.Context, r *jetty_grpc.ControlMsg) (*jetty_grpc.ControlMsg, error) {
+	msg := MsgHandler(j.info, Msg{
+		Type:    r.Type,
+		Success: r.Success,
+		Message: r.Message,
+		Data:    r.Data,
+	})
+
+	return &jetty_grpc.ControlMsg{Type: msg.Type, Success: msg.Success, Message: msg.Message, Data: msg.Data}, nil
+}
+func (j *jettyControlServer) Test(context.Context, *jetty_grpc.BaseRespown) (*jetty_grpc.BaseRespown, error) {
+	logger.Sugar.Infof("jettyControlServer Test Ok! Request Addr: %s", j.info.Addr)
+	return &jetty_grpc.BaseRespown{Success: true}, nil
+}
+func (j *jettyControlServer) GetPeerInfo(context.Context, *jetty_grpc.Null) (*jetty_grpc.GetPeerInfoRespown, error) {
+	masterName := ""
+	j.info.mu.Lock()
+	defer j.info.mu.Unlock()
+	if j.info.master != nil {
+		masterName = j.info.master.Name
+	}
+	return &jetty_grpc.GetPeerInfoRespown{
+		Success:    true,
+		Name:       NatInfoMgr.Config.Common.Name,
+		MasterName: masterName,
+		PublicKey:  NatInfoMgr.Config.Key.PublicKey,
+	}, nil
+}
+func (j *jettyControlServer) AuthChallenge(c context.Context, r *jetty_grpc.AuthChallengeRequest) (*jetty_grpc.AuthChallengeRespown, error) {
+	challengeBytes, err := hex.DecodeString(r.Code)
+	if err != nil {
+		return &jetty_grpc.AuthChallengeRespown{Success: false}, errors.New("非法的挑战码格式")
+	}
+
+	cfg := NatInfoMgr.GetConfig()
+	myPrivateKey := cfg.Key.PrivateKey
+
+	signature, err := auth.SignChallenge(myPrivateKey, challengeBytes)
+	if err != nil {
+		return &jetty_grpc.AuthChallengeRespown{Success: false}, errors.New("内部签名计算失败")
+	}
+
+	return &jetty_grpc.AuthChallengeRespown{Success: true, RemoteSig: signature}, nil
+}
+func (j *jettyControlServer) ToJettyConnect(c context.Context, r *jetty_grpc.ToJettyConnectRequest) (*jetty_grpc.ToJettyConnectRespown, error) {
+	info, ok := NatInfoMgr.GetByName(r.TargetName)
+	if !ok {
+		return &jetty_grpc.ToJettyConnectRespown{Success: false}, errors.New("未找到对象")
+	}
+	targetinfo := info.ToDTO()
+	ctmInfo := j.info.ToDTO()
+	timeNow := time.Now().String()
+	_, err := info.grpcClient.JettyConnectIncoming(context.Background(), &jetty_grpc.JettyConnectIncomingRequest{
+		TargetName: ctmInfo.Name,
+		Addr:       ctmInfo.Addr,
+		Time:       timeNow,
+	})
+	if err != nil {
+		return &jetty_grpc.ToJettyConnectRespown{Success: false}, errors.New("对方已拒绝连接")
+	}
+
+	return &jetty_grpc.ToJettyConnectRespown{Success: true, Addr: targetinfo.Addr, Time: timeNow}, nil
+}
+func (j *jettyControlServer) JettyConnectIncoming(c context.Context, r *jetty_grpc.JettyConnectIncomingRequest) (*jetty_grpc.JettyConnectIncomingRespown, error) {
+	logger.Sugar.Infoln("收到连接信息：", r.TargetName)
+	addr, err := net.ResolveUDPAddr("udp", r.Addr)
+	if err != nil {
+		return &jetty_grpc.JettyConnectIncomingRespown{Success: false}, err
+	}
+
+	go sendPackage(addr)
+	return &jetty_grpc.JettyConnectIncomingRespown{Success: true}, nil
+}

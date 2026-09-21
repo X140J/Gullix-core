@@ -1,0 +1,140 @@
+package JettyNat
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+const Historypath = "./tmp/jetty_nat_history.jsonl"
+
+// JettyNatHistory 用于映射到数据库表或序列化为 JSON 的结构体
+type JettyNatHistory struct {
+	RecordID      uint      `gorm:"primaryKey"`  // 数据库的主键（如果是 SQL）
+	StructType    string    `json:"struct_type"` // 结构体名称，例如 "JettyNatInfo"
+	NodeID        string    `json:"node_id"`     // 对应 info.ID
+	Status        string    `json:"status"`
+	Mod           int       `json:"mod"`
+	Address       string    `json:"address"`
+	PublicKey     string    `json:"public_key"`
+	MasterID      string    `json:"master_id"`
+	MasterAddress string    `json:"master_address"`
+	ConnectTime   time.Time `json:"connect_time"`
+	ActiveSeconds float64   `json:"active_seconds"`
+	RecordTime    time.Time `json:"record_time"`
+}
+
+var fileMu sync.Mutex
+
+// ExtractToHistory 负责将运行时状态转换为存储状态
+func ExtractToHistory(info *Info) JettyNatHistory {
+	// 加锁以确保读取时的并发安全（因为原始结构体里有 sync.Mutex）
+	info.mu.Lock()
+	defer info.mu.Unlock()
+
+	history := JettyNatHistory{
+		StructType:    "JettyNatInfo", // 记录结构体的名称
+		NodeID:        info.Name,
+		Status:        info.Status,
+		Mod:           info.Mod,
+		ConnectTime:   info.connectTime,
+		PublicKey:     info.PublicKey,
+		ActiveSeconds: info.activeTime.Seconds(), // 转换为易于数据库存储的 float64
+		RecordTime:    time.Now(),                // 当前打点记录的时间
+	}
+
+	// 1. 处理自身的地址 (net.Addr 是接口，需要防空并转为字符串)
+	if info.Addr != nil {
+		history.Address = info.Addr.String()
+	}
+
+	// 2. 处理 Master 的 ID 和地址 (嵌套指针提取)
+	if info.master != nil {
+		history.MasterID = info.master.Name
+		if info.master.Addr != nil {
+			history.MasterAddress = info.master.Addr.String()
+		}
+	}
+
+	return history
+}
+
+// SaveHistoryToTmpJSON 将单条历史记录追加到 /tmp 下的 JSONL 文件中
+func (history JettyNatHistory) SaveHistoryToTmpJSON() error {
+	// 1. 将结构体序列化为 JSON 字节
+	jsonData, err := json.Marshal(history)
+	if err != nil {
+		return fmt.Errorf("JSON 序列化失败: %v", err)
+	}
+
+	// 2. 在末尾追加换行符，形成 JSON Lines 格式
+	jsonData = append(jsonData, '\n')
+
+	// 3. 获取系统临时目录路径 (在 Linux/macOS 通常是 /tmp，Windows 是 C:\Users\...\AppData\Local\Temp)
+	filePath := filepath.Join(Historypath)
+	dirPath := filepath.Dir(filePath)
+	if err = os.MkdirAll(dirPath, 0755); err != nil {
+		return fmt.Errorf("自动创建目录失败: %v", err)
+	}
+	// 4. 加锁准备写入
+	fileMu.Lock()
+	defer fileMu.Unlock()
+
+	// 5. 打开文件 (追加 | 不存在则创建 | 只写)，权限设置为 0644 (拥有者读写，其他人只读)
+	file, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return fmt.Errorf("打开/创建历史记录文件失败: %v", err)
+	}
+	defer file.Close()
+
+	// 6. 写入数据
+	if _, err := file.Write(jsonData); err != nil {
+		return fmt.Errorf("写入历史记录失败: %v", err)
+	}
+
+	return nil
+}
+
+// ReadHistoryConnectionFromJSONL 逐行读取并解析 JSONL 文件
+func ReadHistoryConnectionFromJSONL(filePath string) ([]JettyNatHistory, error) {
+	file, err := os.Open(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("无法打开文件: %v", err)
+	}
+	defer file.Close()
+	var histories []JettyNatHistory
+	scanner := bufio.NewScanner(file)
+	lineNum := 0
+	for scanner.Scan() {
+		lineNum++
+		lineData := scanner.Bytes()
+		if len(lineData) == 0 {
+			continue
+		}
+		var record JettyNatHistory
+		err := json.Unmarshal(lineData, &record)
+		if err != nil {
+			fmt.Printf("警告: 无法解析第 %d 行的数据: %v\n", lineNum, err)
+			continue
+		}
+		histories = append(histories, record)
+	}
+	if err := scanner.Err(); err != nil {
+		return histories, fmt.Errorf("读取文件时发生错误: %v", err)
+	}
+
+	return histories, nil
+}
+
+// ClearHistoryConnectionJSONL 清空 JSONL 历史记录文件
+func ClearHistoryConnectionJSONL(filePath string) error {
+	err := os.WriteFile(filePath, []byte{}, 0666)
+	if err != nil {
+		return fmt.Errorf("清空历史记录失败: %v", err)
+	}
+	return nil
+}

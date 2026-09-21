@@ -1,0 +1,84 @@
+syntax = "proto3";
+package JettyNat;
+option go_package = "./jetty_grpc;jetty_grpc";
+
+message ControlMsg {
+  string Type = 1;
+  bool Success = 2;
+  string Message = 3;
+  bytes Data = 4;
+}
+
+message BaseRespown{
+  bool Success = 1;
+  string Message = 2;
+}
+
+message GetPeerInfoRespown{
+  bool Success = 1;
+  string Name = 2;
+  string MasterName = 3;
+  string PublicKey = 4;
+}
+
+message AuthChallengeRequest {
+  bool Success = 1;
+  string Code = 2;
+}
+
+message AuthChallengeRespown {
+  bool Success = 1;
+  string remoteSig = 2;
+}
+
+message ToJettyConnectRequest {
+  string TargetName = 1;
+  string Time = 2;
+}
+
+message ToJettyConnectRespown {
+  bool Success = 1;
+  string Addr = 2;
+  string Time = 3;
+}
+
+message JettyConnectIncomingRequest {
+  string TargetName = 1;
+  string Addr = 2;
+  string Time = 3;
+}
+
+message JettyConnectIncomingRespown {
+  bool Success = 1;
+}
+
+message GetConnectionsRespown {
+  repeated string list = 1;
+}
+
+message ForwardServer {
+  string Name = 1;
+  string Notice = 2;
+  string LAddr = 3;
+  string Proto = 4;
+}
+
+message GetForwardServersRespown {
+  repeated ForwardServer list = 1;
+}
+
+message Null {}
+
+service ControlService {
+  rpc SendCommand(ControlMsg) returns (ControlMsg);
+  rpc Test(BaseRespown) returns (BaseRespown);
+  rpc GetPeerInfo(Null) returns (GetPeerInfoRespown);
+  rpc AuthChallenge(AuthChallengeRequest) returns (AuthChallengeRespown);
+  rpc ToJettyConnect(ToJettyConnectRequest) returns (ToJettyConnectRespown);
+  rpc JettyConnectIncoming(JettyConnectIncomingRequest) returns (JettyConnectIncomingRespown);
+  rpc GetConnections(Null) returns (GetConnectionsRespown);
+  rpc GetForwardServers(Null) returns (GetForwardServersRespown);
+
+  // 替代你原本的持久化 Control Stream (双向异步狂奔)
+  rpc TunnelStream(stream ControlMsg) returns (stream ControlMsg);
+}
