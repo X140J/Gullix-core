@@ -13,9 +13,6 @@ import (
 
 // verifyRemoteIdentity 执行挑战-应答逻辑与白名单校验
 func (info *Info) verifyRemoteIdentity() error {
-	if info.Name == "Lighthouse" {
-		return nil
-	}
 
 	challenge := make([]byte, 32)
 	_, err := rand.Read(challenge)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"core/auth"
+	"core/cmd"
 	"core/engine"
 	JettyNat "core/jetty_nat"
 	"core/logger"
@@ -52,7 +53,13 @@ func Load() (err error) {
 	}
 
 	engine.InitEngine(m)
-	go engine.StartGRPCServer(appCfg.Common.CoreGRPCAddr)
+	go func() {
+		err := engine.StartGRPCServer(appCfg.Common.CoreGRPCAddr)
+		if err != nil {
+			logger.Sugar.Warnf("开启GRPC服务失败: %s", err)
+		}
+		cmd.StartBash()
+	}()
 	err = engine.StartAPIServer(appCfg.Common.DaemonAddr)
 
 	return err

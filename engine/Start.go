@@ -91,7 +91,6 @@ func StartAPIServer(addr string) error {
 			return
 		}
 
-		// 限制请求体大小：无上限的 ReadAll 会被超大请求打爆内存
 		defer r.Body.Close()
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAPIRequestBody))
 		if err != nil {
@@ -156,8 +155,6 @@ func SetPassKey(key string) {
 
 // checkAuth 统一的鉴权拦截器 (防计时攻击)
 func checkAuth(r *http.Request) bool {
-	// 服务端没有配置密钥时必须拒绝：
-	// 原实现用 ConstantTimeCompare("", "") 比较，会返回 1 从而放行所有未带密钥的请求
 	if CorePassKey == "" {
 		return false
 	}

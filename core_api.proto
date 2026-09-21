@@ -1,0 +1,195 @@
+syntax = "proto3";
+package JettyNat;
+
+// 指定生成的 Go 代码的存放路径和包名
+option go_package = "./core_grpc/core_grpc;core_grpc";
+
+// ==========================================
+// 1. 数据结构体定义 (DTOs)
+// ==========================================
+
+message InfoDTO {
+  string Name = 1;
+  string Status = 2;
+  string MasterName = 3;
+  string Addr = 4;
+  string TunAddr = 5;
+  string ConnectTime = 6;
+  string ActiveTime = 7;
+  int32 ForwardNum = 8;
+}
+
+message ForwardDTO {
+  string Name = 1;
+  string Notice = 2;
+  bool Master = 3;
+  string TargetName = 4;
+  string LAddr = 5;
+  string RAddr = 6;
+  string Proto = 7;
+}
+
+message AppConfigDTO {
+  string PublicKey = 1;
+  string PassKey = 2;
+  string DaemonAddr = 3;
+  string ListenPort = 4;
+  string Name = 5;
+  bool ForwardOn = 6;
+  string ForwardPath = 7;
+  bool TunOn = 8;
+  bool AutoForward = 9;
+  string IPPool = 10;
+  string Gateway = 11;
+  bool CopyNetWork = 12;
+  bool FirstTime = 13;
+  bool WhiteListMode = 14;
+  map<string, string> Whitelist = 15; // 原生支持 map！
+}
+
+message ForwardServerDTO {
+  string Name = 1;
+  string LAddr = 2;
+  string Proto = 3;
+  string Notice = 4;
+}
+
+// ==========================================
+// 2. 请求与响应格式定义
+// ==========================================
+
+// 通用的简单响应 (替代你原来的 EngineResponse)
+message BaseResponse {
+  bool Success = 1;
+  string Message = 2;
+}
+
+message NullRequest {}
+
+message GetAllConnectionsRequest {}
+
+message GetAllConnectionsResponse {
+  repeated InfoDTO list = 1; // repeated 代表 Go 里的 Slice 切片
+  int32 total = 2;
+}
+
+message GetOnForwardServersRequest {}
+
+message GetOnForwardServersResponse {
+  repeated ForwardDTO list = 1;
+  int32 total = 2;
+}
+
+message GetCoreConfigRequest {}
+
+message GetCoreConfigResponse {
+  bool Success = 1;
+  AppConfigDTO data = 2;
+}
+
+message UpdateConfigRequest {
+  AppConfigDTO data = 1;
+}
+
+message GetInfoByNameRequest {
+  string Name = 1;
+}
+
+message GetInfoByNameResponse {
+  bool Success = 1;
+  InfoDTO data = 2;
+}
+
+message GetInfoConnectionsResponse {
+  bool Success = 1;
+  repeated string list =2;
+}
+
+message GetInfoForwardsResponse {
+  bool Success = 1;
+  repeated ForwardServerDTO list = 2;
+}
+
+message GetInfoOnForwardsResponse{
+  bool Success = 1;
+  repeated ForwardDTO list = 2;
+}
+
+message SetNewForwardRequest {
+  string IP = 1;
+  string Proto = 2;
+  repeated string Ports = 3;
+  string Notice = 4;
+}
+
+message StopOnForwardServerRequest {
+  string InfoName = 1;
+  string ForwardName = 2;
+}
+
+message DeleteForwardServerRequest {
+  repeated string ForwardName = 1;
+}
+
+message DirectConnectRequest {
+  string Addr = 1;
+}
+
+message JettyConnectRequest {
+  string From = 1;
+  string Target = 2;
+}
+
+message SubscribeConnectRequest {}
+
+message InfoConnected {
+  bool IsConnect = 2;
+  InfoDTO info = 1;
+}
+
+message NewForwardMsg {
+  bool IsStart = 1;
+  ForwardDTO forward = 2;
+}
+
+message CurrentSpeedMsg {
+  fixed64 up = 1;
+  fixed64 down = 2;
+}
+
+message GetViewInfoResponse {
+  int32 ConnectionNum = 1;
+  int32 OnForwardNum = 2;
+}
+
+service CoreEngine {
+  // 状态查询类
+  rpc GetViewInfo (NullRequest) returns (GetViewInfoResponse);
+  rpc GetAllConnections (GetAllConnectionsRequest) returns (GetAllConnectionsResponse);
+  rpc GetOnForwardServers (GetOnForwardServersRequest) returns (GetOnForwardServersResponse);
+  rpc GetCoreConfig (GetCoreConfigRequest) returns (GetCoreConfigResponse);
+  rpc GetInfoByName (GetInfoByNameRequest) returns (GetInfoByNameResponse);
+  rpc GetInfoConnections (GetInfoByNameRequest) returns (GetInfoConnectionsResponse);
+  rpc GetInfoForwards (GetInfoByNameRequest) returns (GetInfoForwardsResponse);
+  rpc GetInfoOnForwards (GetInfoByNameRequest) returns (GetInfoOnForwardsResponse);
+
+  // 配置更新类
+  rpc SetNewForward (SetNewForwardRequest) returns (BaseResponse);
+  rpc StopOnForwardServer (StopOnForwardServerRequest) returns (BaseResponse);
+  rpc UpdateConfig (UpdateConfigRequest) returns (BaseResponse);
+  rpc DeleteForward (DeleteForwardServerRequest) returns (BaseResponse);
+
+  // 控制类
+  rpc DirectConnect (DirectConnectRequest) returns (BaseResponse);
+  rpc JettyConnect(JettyConnectRequest) returns (BaseResponse);
+  rpc DisconnectInfoByName(GetInfoByNameRequest) returns (BaseResponse);
+  rpc RemoveInfoByName(GetInfoByNameRequest) returns (BaseResponse);
+  rpc ReconnectInfoByName(GetInfoByNameRequest) returns (BaseResponse);
+  rpc RestartEngine (GetAllConnectionsRequest) returns (BaseResponse); // 可以复用空请求
+  rpc CloseCore (GetAllConnectionsRequest) returns (BaseResponse);
+
+  // 订阅类
+  rpc SubscribeConnect (SubscribeConnectRequest) returns (stream InfoConnected);
+  rpc SubscribeForward (SubscribeConnectRequest) returns (stream NewForwardMsg);
+  rpc SubscribeCurrentSpeed (SubscribeConnectRequest) returns (stream CurrentSpeedMsg);
+}
