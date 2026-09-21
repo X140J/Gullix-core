@@ -72,7 +72,7 @@ func (m *NatInfoManager) DirectConnect(addr net.Addr) error {
 
 	conn, err := DirectConnect(context.Background(), addr)
 	if err != nil {
-		logger.Sugar.Error(err)
+		logger.Sugar.Warnf("连接失败: %s", err)
 		return err
 	}
 
