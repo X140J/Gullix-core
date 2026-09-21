@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"net"
 
 	"core/core_grpc"
@@ -17,18 +18,24 @@ import (
 
 // AuthInterceptor gRPC 鉴权拦截器
 func AuthInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+	// 服务端未配置密钥时必须拒绝：否则「空 == 空」会让任何本机进程都能调用核心接口
+	if CorePassKey == "" {
+		logger.Sugar.Error("gRPC 拒绝调用：核心未配置通信密钥 (PassKey)")
+		return nil, status.Errorf(codes.FailedPrecondition, "核心未配置通信密钥")
+	}
+
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
 		return nil, status.Errorf(codes.Unauthenticated, "请求中缺失 Metadata")
 	}
 
 	keys := md.Get("x-gullix-key")
-	if len(keys) == 0 {
+	if len(keys) == 0 || keys[0] == "" {
 		return nil, status.Errorf(codes.Unauthenticated, "请求中缺失认证密钥")
 	}
 	clientKey := keys[0]
 
-	if subtle.ConstantTimeCompare([]byte(clientKey), []byte(CorePassKey)) != 1 {
+	if len(clientKey) != len(CorePassKey) || subtle.ConstantTimeCompare([]byte(clientKey), []byte(CorePassKey)) != 1 {
 		logger.Sugar.Warnf("gRPC API 拦截: 密钥验证失败 (方法: %s)", info.FullMethod)
 		return nil, status.Errorf(codes.Unauthenticated, "非法的调用凭证")
 	}
@@ -37,8 +44,12 @@ func AuthInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServe
 }
 
 // StartGRPCServer 启动核心引擎的常驻 gRPC 监听循环
-func StartGRPCServer(addr string, passkey string) error {
-	CorePassKey = passkey
+func StartGRPCServer(addr string) error {
+	if CorePassKey == "" {
+		err := errors.New("核心通信密钥为空，拒绝启动 gRPC 服务（请在 config/core.ini 配置 PassKey）")
+		logger.Sugar.Error(err)
+		return err
+	}
 
 	cert, err := generateMemoryTLSCert()
 	if err != nil {

@@ -11,7 +11,24 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
-var NatInfoMgr *NatInfoManager
+var (
+	NatInfoMgr *NatInfoManager
+	managerMu  sync.RWMutex
+)
+
+// SetManager 与 GetManager 统一保护全局管理器的读写，
+// 避免信号处理协程与启动流程并发访问 NatInfoMgr 造成数据竞争。
+func SetManager(m *NatInfoManager) {
+	managerMu.Lock()
+	NatInfoMgr = m
+	managerMu.Unlock()
+}
+
+func GetManager() *NatInfoManager {
+	managerMu.RLock()
+	defer managerMu.RUnlock()
+	return NatInfoMgr
+}
 
 func CreatManager(config *AppConfig) (*NatInfoManager, error) {
 	pool, err := NewIPPool(config.Tun.IPPool, config.Tun.Gateway)
@@ -26,7 +43,7 @@ func CreatManager(config *AppConfig) (*NatInfoManager, error) {
 		ForwardServer: make(map[string]*ForwardServer),
 		TunIPPool:     pool,
 	}
-	NatInfoMgr = m
+	SetManager(m)
 	err = m.init()
 	if err != nil {
 		return nil, err
@@ -49,9 +66,15 @@ type NatInfoManager struct {
 
 func (m *NatInfoManager) GetByName(name string) (*Info, bool) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	list := make([]*Info, 0, len(m.jetty))
 	for _, v := range m.jetty {
-		if v.Name == name {
+		list = append(list, v)
+	}
+	m.mu.Unlock()
+
+	// 在锁外通过 GetName 读取（Name 由 info.mu 保护），避免 m.mu 与 info.mu 嵌套
+	for _, v := range list {
+		if v.GetName() == name {
 			return v, true
 		}
 	}
@@ -64,7 +87,7 @@ func (m *NatInfoManager) DirectConnect(addr net.Addr) error {
 	info, ok := m.jetty[addr.String()]
 	m.mu.Unlock()
 	if ok {
-		if info.Status == "Online" {
+		if info.GetStatus() == "Online" {
 			logger.Sugar.Warn("目标已连接,请勿重复连接", ok, addr)
 			return fmt.Errorf("目标已连接,请勿重复连接,Addr:%v \n", addr)
 		}
@@ -72,7 +95,7 @@ func (m *NatInfoManager) DirectConnect(addr net.Addr) error {
 
 	conn, err := DirectConnect(context.Background(), addr)
 	if err != nil {
-		logger.Sugar.Warnf("连接失败: %s", err)
+		logger.Sugar.Warnf("连接 %s 失败: %s", addr.String(), err)
 		return err
 	}
 

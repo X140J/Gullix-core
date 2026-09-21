@@ -84,8 +84,9 @@ func (history JettyNatHistory) SaveHistoryToTmpJSON() error {
 	fileMu.Lock()
 	defer fileMu.Unlock()
 
-	// 5. 打开文件 (追加 | 不存在则创建 | 只写)，权限设置为 0644 (拥有者读写，其他人只读)
-	file, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	// 5. 打开文件 (追加 | 不存在则创建 | 只写)
+	// 历史记录包含节点名称与地址，权限收紧为仅拥有者可读写
+	file, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return fmt.Errorf("打开/创建历史记录文件失败: %v", err)
 	}
@@ -108,6 +109,8 @@ func ReadHistoryConnectionFromJSONL(filePath string) ([]JettyNatHistory, error) 
 	defer file.Close()
 	var histories []JettyNatHistory
 	scanner := bufio.NewScanner(file)
+	// 默认单行上限仅 64KB，超长行会静默截断后续内容，这里放宽到 1MB
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	lineNum := 0
 	for scanner.Scan() {
 		lineNum++
@@ -132,7 +135,7 @@ func ReadHistoryConnectionFromJSONL(filePath string) ([]JettyNatHistory, error) 
 
 // ClearHistoryConnectionJSONL 清空 JSONL 历史记录文件
 func ClearHistoryConnectionJSONL(filePath string) error {
-	err := os.WriteFile(filePath, []byte{}, 0666)
+	err := os.WriteFile(filePath, []byte{}, 0600)
 	if err != nil {
 		return fmt.Errorf("清空历史记录失败: %v", err)
 	}

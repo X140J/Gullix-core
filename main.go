@@ -16,8 +16,11 @@ func main() {
 		if r := recover(); r != nil {
 			logger.Sugar.Errorf("核心引擎发生致命崩溃 (Panic): %v", r)
 		}
-		// 确保无论如何都会触发取消，释放所有资源
-		JettyNat.NatInfoMgr.Cancel()
+		// 管理器可能尚未创建（例如配置加载失败），必须先判空再使用，
+		// 否则这里会二次 panic 掩盖真正的启动错误
+		if m := JettyNat.GetManager(); m != nil {
+			m.Cancel()
+		}
 		logger.Sugar.Info("核心引擎已停止")
 	}()
 
@@ -26,15 +29,18 @@ func main() {
 	go func() {
 		<-sigCh
 		logger.Sugar.Infof("正在关闭...")
-		JettyNat.NatInfoMgr.CloseAllConnection()
-		JettyNat.NatInfoMgr.Cancel()
+		// 通过 GetManager 读取，避免与启动流程并发读写全局变量
+		if m := JettyNat.GetManager(); m != nil {
+			m.CloseAllConnection()
+			m.Cancel()
+		}
 		// 给关闭流程一点时间完成
 		time.Sleep(500 * time.Millisecond)
 		os.Exit(0)
 	}()
 
-	err := Load()
-	if err != nil {
+	if err := Load(); err != nil {
+		logger.Sugar.Errorf("核心启动失败: %v", err)
 		logger.Sugar.Fatal(err)
 	}
 }

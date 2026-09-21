@@ -39,10 +39,6 @@ type Forward struct {
 func (info *Info) StartForward(data *Forward) error {
 	ctx, cancel := context.WithCancel(context.Background())
 
-	if info.Forwards == nil {
-		info.Forwards = make(map[string]*Forward)
-	}
-
 	f := &Forward{
 		Target: info,
 		Name:   data.Name,
@@ -52,7 +48,12 @@ func (info *Info) StartForward(data *Forward) error {
 		ctx:    ctx,
 	}
 
+	// 初始化与写入必须在同一把锁内完成，
+	// 否则并发首次写入会相互覆盖并与读取者竞争
 	info.mu.Lock()
+	if info.Forwards == nil {
+		info.Forwards = make(map[string]*Forward)
+	}
 	info.Forwards[data.Name] = f
 	info.mu.Unlock()
 
@@ -64,7 +65,7 @@ func (info *Info) StartForward(data *Forward) error {
 		info.mu.Unlock()
 		SendNewDisForwardCh(f) // 通知本地 UI 和 Broker
 
-		if info.Status == "Offline" {
+		if info.GetStatus() == "Offline" {
 			logger.Sugar.Debugf("连接已离线，清理隧道 [%s]", data.Name)
 			return
 		}
@@ -112,16 +113,13 @@ func (info *Info) StartForward(data *Forward) error {
 }
 
 func (info *Info) GetOnForwardServer() []*core_grpc.ForwardDTO {
-	if info.Forwards == nil {
-		return nil
-	}
+	// 复制后再转换：v.ToDTO() 会读取 Target 的字段，不宜长时间持有 info.mu
+	forwards := info.snapshotForwards()
 
-	var list []*core_grpc.ForwardDTO
-	info.mu.Lock()
-	for _, v := range info.Forwards {
+	list := make([]*core_grpc.ForwardDTO, 0, len(forwards))
+	for _, v := range forwards {
 		list = append(list, v.ToDTO())
 	}
-	info.mu.Unlock()
 
 	sort.Slice(list, func(i, j int) bool {
 		return list[i].Name < list[j].Name

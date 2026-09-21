@@ -187,7 +187,7 @@ func mountCoreHandlers() {
 		if !ok {
 			return EngineResponse{Success: false, Message: "对象不存在"}
 		}
-		f, ok := info.Forwards[args.Name]
+		f, ok := info.GetForward(args.Name)
 		if !ok {
 			return EngineResponse{Success: false, Message: "转发服务不存在"}
 		}
@@ -479,7 +479,16 @@ func (*CoreGrpcServer) DeleteForward(c context.Context, r *core_grpc.DeleteForwa
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
 func (*CoreGrpcServer) CloseCore(context.Context, *core_grpc.GetAllConnectionsRequest) (*core_grpc.BaseResponse, error) {
-	CoreManager.Ctx.Done()
+	if CoreManager == nil {
+		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
+	}
+
+	// 原实现是 `CoreManager.Ctx.Done()`：只是取了一下 channel，没有任何关闭效果。
+	// 这里改为真正触发取消，释放 QUIC 监听与所有连接。
+	go func() {
+		logger.Sugar.Info("收到 gRPC 关闭指令，正在释放核心资源...")
+		CoreManager.Cancel()
+	}()
 
 	return &core_grpc.BaseResponse{Success: true}, nil
 }

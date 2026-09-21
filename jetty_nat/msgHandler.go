@@ -74,7 +74,7 @@ func MsgHandler(info *Info, msg Msg) Msg {
 		if msg.Success {
 			i, ok := NatInfoMgr.GetByName(msg.Message)
 			if ok {
-				info.master = i
+				info.SetMaster(i)
 				resp = Msg{
 					Type:    Response,
 					Success: true,
@@ -89,11 +89,11 @@ func MsgHandler(info *Info, msg Msg) Msg {
 			}
 			return resp
 		}
-		if info.master != nil {
+		if master := info.GetMaster(); master != nil {
 			resp = Msg{
 				Type:    Response,
 				Success: false,
-				Message: info.master.Name,
+				Message: master.GetName(),
 			}
 			return resp
 		}
@@ -111,7 +111,7 @@ func MsgHandler(info *Info, msg Msg) Msg {
 			return Msg{}
 		}
 	case ForwardMsg:
-		f, ok := info.Forwards[msg.Message]
+		f, ok := info.GetForward(msg.Message)
 		if !ok {
 			return Msg{
 				ChID:    msg.ChID,
@@ -176,7 +176,7 @@ func MsgHandler(info *Info, msg Msg) Msg {
 		}
 		return Msg{Type: Response, Success: true}
 	case ForwardStopMsg:
-		f, ok := info.Forwards[msg.Message]
+		f, ok := info.GetForward(msg.Message)
 		if ok {
 			f.Stop()
 		}

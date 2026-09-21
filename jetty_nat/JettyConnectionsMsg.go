@@ -10,7 +10,7 @@ func jettyConnectionsMsg(msg Msg) Msg {
 	var nameList []string
 
 	for _, v := range list {
-		nameList = append(nameList, v.Name)
+		nameList = append(nameList, v.GetName())
 	}
 
 	marshal, err := json.Marshal(nameList)

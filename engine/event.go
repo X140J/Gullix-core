@@ -60,6 +60,7 @@ func EventStreamHandler(w http.ResponseWriter, r *http.Request) {
 	if CoreManager == nil {
 		w.WriteHeader(http.StatusBadRequest)
 		w.Write([]byte(`{"success":false,"message":"核心状态不可用"}`))
+		return
 	}
 
 	// 确保服务器支持 Flush (实时推流)

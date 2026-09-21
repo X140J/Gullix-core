@@ -30,3 +30,11 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# 运行时配置：包含 Ed25519 私钥与本地 IPC 通信密钥，绝不能被提交
+config/core.ini
+config/forward
+
+# 运行期产物
+logs/
+tmp/

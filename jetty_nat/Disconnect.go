@@ -11,12 +11,21 @@ func (info *Info) Remove() error {
 	if err != nil {
 		return err
 	}
-	delete(NatInfoMgr.jetty, info.Addr.String())
+
+	m := GetManager()
+	if m == nil {
+		return err
+	}
+
+	// 必须持锁删除：m.jetty 同时被查询接口遍历，无锁 delete 会 fatal
+	m.mu.Lock()
+	delete(m.jetty, info.Addr.String())
+	m.mu.Unlock()
 	return err
 }
 
 func (info *Info) Close() error {
-	if info.Status == "Offline" {
+	if info.GetStatus() == "Offline" {
 		return fmt.Errorf("already offline")
 	}
 

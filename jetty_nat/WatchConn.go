@@ -39,7 +39,7 @@ func (info *Info) watchConn(conn *quic.Conn) {
 				select {
 				case <-reqc:
 					info.SetStatus("Online")
-					info.activeTime = time.Since(info.connectTime)
+					info.SetActiveTimeSinceConnect()
 				case <-errc:
 					info.SetStatus("Offline")
 					return

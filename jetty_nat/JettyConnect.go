@@ -50,9 +50,10 @@ func JettyConnect(ctx context.Context, jt *Info, targetID string) (*quic.Conn, e
 }
 
 func (info *Info) JettyConnect(to string) error {
-	i, ok := NatInfoMgr.GetByName(to)
-	if ok {
-		if i.Status == "Online" {
+	// 注意：这里必须用独立变量名，不能遮蔽接收者 info，
+	// 否则下面传给 JettyConnect 的将是目标节点而不是本节点
+	if target, ok := NatInfoMgr.GetByName(to); ok {
+		if target.GetStatus() == "Online" {
 			return fmt.Errorf("已连接同名对象")
 		}
 	}

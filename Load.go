@@ -27,6 +27,24 @@ func Load() (err error) {
 		}
 	}
 
+	// 本地 IPC 通信密钥不能为空：为空等同于把核心接口对本机所有进程敞开
+	if appCfg.Key.PassKey == "" {
+		passKey, err := auth.GeneratePassKey()
+		if err != nil {
+			logger.Sugar.Error("生成通信密钥失败:", err)
+			return err
+		}
+		appCfg.Key.PassKey = passKey
+		if err := appCfg.SaveConfig(JettyNat.CONFIG_PATH); err != nil {
+			logger.Sugar.Error("保存通信密钥到配置文件失败:", err)
+			return err
+		}
+		logger.Sugar.Infof("已自动生成本地通信密钥并写入 %s", JettyNat.CONFIG_PATH)
+	}
+
+	// 在启动任何监听之前，唯一一次写入通信密钥，避免并发写
+	engine.SetPassKey(appCfg.Key.PassKey)
+
 	m, err := JettyNat.CreatManager(appCfg)
 	if err != nil {
 		logger.Sugar.Error("创建核心管理器失败:", err)
@@ -34,8 +52,8 @@ func Load() (err error) {
 	}
 
 	engine.InitEngine(m)
-	go engine.StartGRPCServer(appCfg.Common.CoreGRPCAddr, appCfg.Key.PassKey)
-	err = engine.StartAPIServer(appCfg.Common.DaemonAddr, appCfg.Key.PassKey)
+	go engine.StartGRPCServer(appCfg.Common.CoreGRPCAddr)
+	err = engine.StartAPIServer(appCfg.Common.DaemonAddr)
 
 	return err
 }

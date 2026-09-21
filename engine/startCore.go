@@ -38,7 +38,9 @@ func StartCoreEngine() error {
 
 	m, err := JettyNat.CreatManager(appCfg)
 	if err != nil {
-		logger.Sugar.Warnln(err)
+		// 绝不能把 nil 赋给 CoreManager：后续所有 handler 都会空指针崩溃
+		logger.Sugar.Errorf("重启核心失败，保持当前状态: %v", err)
+		return err
 	}
 
 	CoreManager = m

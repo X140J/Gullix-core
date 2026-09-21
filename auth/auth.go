@@ -41,7 +41,7 @@ func VerifySignature(publicKeyHex string, challenge []byte, signatureHex string)
 	}
 
 	sigBytes, err := hex.DecodeString(signatureHex)
-	if err != nil {
+	if err != nil || len(sigBytes) != ed25519.SignatureSize {
 		return false
 	}
 
@@ -49,4 +49,14 @@ func VerifySignature(publicKeyHex string, challenge []byte, signatureHex string)
 
 	// 底层的数学定律会核对公钥、原始挑战码和签名是否完美匹配
 	return ed25519.Verify(publicKey, challenge, sigBytes)
+}
+
+// GeneratePassKey 生成本地 IPC 通信密钥，用于 HTTPS 与 gRPC 接口鉴权。
+// 密钥不能为空：空密钥会让所有本机进程都能调用核心接口。
+func GeneratePassKey() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }

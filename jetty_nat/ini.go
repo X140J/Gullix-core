@@ -90,6 +90,8 @@ func LoadOrCreateConfig(filePath string) (*AppConfig, error) {
 			Gateway:     "192.168.90.1",
 		},
 		FirstTime: true,
+		// 必须显式初始化：否则下面把 [whitelist] 条目写进 nil map 会直接 panic
+		Whitelist: make(map[string]string),
 	}
 
 	Dir := filepath.Dir(filePath)
@@ -121,6 +123,11 @@ func LoadOrCreateConfig(filePath string) (*AppConfig, error) {
 	err = cfg.MapTo(defaultConfig)
 	if err != nil {
 		return nil, err
+	}
+
+	// 防御性保证：Whitelist 必须可写，否则下面的赋值会 panic
+	if defaultConfig.Whitelist == nil {
+		defaultConfig.Whitelist = make(map[string]string)
 	}
 
 	sec := cfg.Section("whitelist")

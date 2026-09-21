@@ -30,7 +30,11 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	remoteAddr := conn.RemoteAddr()
 
 	remoteID := remoteAddr.String()
-	ip, _ := m.TunIPPool.Acquire(remoteID)
+	ip, err := m.TunIPPool.Acquire(remoteID)
+	if err != nil {
+		// 之前这里忽略了错误，导致 ip 为 nil 时后续 tunAddr.String() 会 panic
+		return nil, fmt.Errorf("分配虚拟 IP 失败: %w", err)
+	}
 
 	m.mu.Lock()
 	info, ok := m.jetty[remoteID]
@@ -87,8 +91,8 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 
 	go func() {
 		his := ExtractToHistory(info)
-		err = his.SaveHistoryToTmpJSON()
-		if err != nil {
+		// 必须使用局部变量：写入命名返回值 err 会与调用方产生数据竞争
+		if err := his.SaveHistoryToTmpJSON(); err != nil {
 			logger.Sugar.Error(err)
 		}
 		SendNewConnectCh(info)

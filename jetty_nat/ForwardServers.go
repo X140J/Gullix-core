@@ -55,11 +55,10 @@ func (m *NatInfoManager) GetAllOnForWardServers() []*Forward {
 	var All []*Forward
 
 	infos := m.GetAllConnections()
-	for k := range infos {
-		fs := infos[k].Forwards
-		for j := range fs {
-			All = append(All, fs[j])
-		}
+	for _, info := range infos {
+		// 必须在 info.mu 保护下复制：直接在 map 上迭代会触发
+		// fatal error: concurrent map iteration and map write
+		All = append(All, info.snapshotForwards()...)
 	}
 
 	sort.Slice(All, func(i, j int) bool {
@@ -147,11 +146,13 @@ func (m *NatInfoManager) storeForwardServer() error {
 }
 
 func (m *NatInfoManager) GetMyForwardServers() []*ForwardServer {
-	var ForwardServers []*ForwardServer
-
+	m.mu.Lock()
+	ForwardServers := make([]*ForwardServer, 0, len(m.ForwardServer))
 	for _, v := range m.ForwardServer {
 		ForwardServers = append(ForwardServers, v)
 	}
+	m.mu.Unlock()
+
 	sort.Slice(ForwardServers, func(i, j int) bool {
 		return ForwardServers[i].LAddr < ForwardServers[j].LAddr
 	})
@@ -161,7 +162,7 @@ func (m *NatInfoManager) GetMyForwardServers() []*ForwardServer {
 
 // startForwardByName Abroad
 func (info *Info) startForwardByName(name string, RAddr string) error {
-	fwp, ok := NatInfoMgr.ForwardServer[name]
+	fwp, ok := NatInfoMgr.GetForwardServerByName(name)
 	if !ok {
 		return fmt.Errorf("未找到转发服务")
 	}
@@ -205,9 +206,14 @@ func (info *Info) startForwardByAddrProto(LAddr string, Proto string, RAddr stri
 func (m *NatInfoManager) GetForwardServerByLAddrProto(LAddr string, Proto string) (f *ForwardServer, ok bool) {
 	cfg := m.GetConfig()
 	name := fmt.Sprintf("%s|%s|%s", cfg.Common.Name, LAddr, Proto)
+	return m.GetForwardServerByName(name)
+}
+
+// GetForwardServerByName 并发安全地按名称获取转发服务配置
+func (m *NatInfoManager) GetForwardServerByName(name string) (*ForwardServer, bool) {
 	m.mu.Lock()
-	f, ok = m.ForwardServer[name]
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	f, ok := m.ForwardServer[name]
 	return f, ok
 }
 
@@ -369,7 +375,7 @@ func JettBatchForwardByNameHandler(info *Info, msg Msg) error {
 		var forwards []*Forward
 		// 1. 在纯内存中组装需要开启的 Forward 对象，速度极快（纳秒级）
 		for _, item := range batchList {
-			fwp, ok := NatInfoMgr.ForwardServer[item.Name]
+			fwp, ok := NatInfoMgr.GetForwardServerByName(item.Name)
 			if !ok {
 				continue
 			}
@@ -441,7 +447,7 @@ func (info *Info) BatchOpenForward(forwards []*Forward) error {
 }
 
 func (info *Info) StopOnForwardServerByName(name string) error {
-	f, ok := info.Forwards[name]
+	f, ok := info.GetForward(name)
 	if !ok {
 		return errors.New("未找到目标转发服务")
 	}

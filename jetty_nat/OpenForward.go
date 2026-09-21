@@ -42,7 +42,7 @@ func (info *Info) SendOpenForwardName(name string, RAddr string) (bool, error) {
 	if !IsValidIPPort(RAddr) {
 		return false, fmt.Errorf("地址不合法:%s", RAddr)
 	}
-	_, ok := info.Forwards[name]
+	_, ok := info.GetForward(name)
 	if ok {
 		return false, fmt.Errorf("已有正在转发的同名，同对象服务:%s", name)
 	}
@@ -73,8 +73,7 @@ func (info *Info) SendOpenForwardByLAddrProto(LAddr string, Proto string, RAddr 
 	}
 
 	name := fmt.Sprintf("%s|%s|%s", info.Name, LAddr, Proto)
-	_, ok := info.Forwards[name]
-	if ok {
+	if info.HasForward(name) {
 		return false, fmt.Errorf("已有正在转发的同名，同对象服务:%s", name)
 	}
 

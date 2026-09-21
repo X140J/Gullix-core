@@ -15,7 +15,11 @@ import (
 
 func (m *NatInfoManager) init() error {
 	m.Ctx, m.Cancel = context.WithCancel(context.Background())
-	m.Config.TlsConfig = GenTLSConfig()
+	tlsConf, err := GenTLSConfig()
+	if err != nil {
+		return err
+	}
+	m.Config.TlsConfig = tlsConf
 	m.Config.QuicConfig = GetQUICConfig()
 	cfg := m.GetConfig()
 	listenPort := cfg.Common.ListenPort
@@ -109,7 +113,8 @@ func (m *NatInfoManager) init() error {
 			logger.Sugar.Infof("开始自动连接服务:%s", ipaddr)
 			addr, err := net.ResolveUDPAddr("udp", ipaddr)
 			if err != nil {
-				logger.Sugar.Warnf("解析udp addr失败:%s", err)
+				logger.Sugar.Warnf("解析udp addr失败:%s，跳过自动连接", err)
+				return
 			}
 
 			err = m.DirectConnect(addr)
