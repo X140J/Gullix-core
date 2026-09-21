@@ -1,0 +1,47 @@
+; Gullix-core 配置模板
+;
+; 使用方式：复制为 config/core.ini 后按需修改。
+;   cp config/core.ini.example config/core.ini
+;
+; 重要：config/core.ini 已在 .gitignore 中，禁止提交到版本库。
+; 首次启动时，PublicKey / PrivateKey / PassKey 若为空会被自动生成并写回本文件。
+
+FirstTime = true
+
+[KeyConfig]
+; 节点身份密钥（Ed25519）。留空则首次启动自动生成。
+PublicKey  =
+PrivateKey  =
+; 本地 IPC 通信密钥：调用 127.0.0.1 上的 HTTPS / gRPC 接口时必须携带。
+; 留空则首次启动自动生成（服务端密钥为空时会拒绝启动监听）。
+PassKey    =
+
+[CommonConfig]
+; 本地控制接口监听地址，只应绑定回环地址
+DaemonAddr    = 127.0.0.1:6700
+CoreGRPCAddr  = 127.0.0.1:9000
+; QUIC 节点互联端口
+listenPort    = 5502
+; 节点名称，保持唯一；默认 null 表示未设置
+name          = null
+; true = 仅允许 [whitelist] 中的公钥接入（生产环境强烈建议开启）
+WhiteListMode = true
+
+[LighthouseConfig]
+; 灯塔/中继节点，用于自动发现
+AutoConnect = true
+Addr        = scpu.top:5504
+
+[ForwardConfig]
+On          = false
+ForwardPath = ./config/forward
+
+[TunConfig]
+On          = false
+AutoForward = false
+IPPool      = 192.168.90.0/24
+Gateway     = 192.168.90.1
+CopyNetWork = false
+
+; 白名单：格式为 "公钥 = 备注"，仅在 WhiteListMode = true 时生效
+[whitelist]
