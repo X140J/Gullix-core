@@ -57,7 +57,7 @@ func InitLogger(logFilePath string, isDebug bool) {
 	consoleEncoderConfig := zap.NewDevelopmentEncoderConfig()
 	consoleEncoderConfig.EncodeTime = customTimeEncoder
 	consoleEncoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder
-	consoleEncoder := zapcore.NewConsoleEncoder(consoleEncoderConfig)
+	//consoleEncoder := zapcore.NewConsoleEncoder(consoleEncoderConfig)
 
 	// 3. 动态调整日志级别
 	var level zapcore.Level
@@ -70,7 +70,7 @@ func InitLogger(logFilePath string, isDebug bool) {
 	// 4. 合并输出引擎 (双写模式)
 	core := zapcore.NewTee(
 		zapcore.NewCore(fileEncoder, zapcore.AddSync(hook), level),
-		zapcore.NewCore(consoleEncoder, zapcore.AddSync(os.Stdout), level),
+		//zapcore.NewCore(consoleEncoder, zapcore.AddSync(os.Stdout), level),
 	)
 
 	// 5. 生成最终的 Logger，并添加 Caller Skip (以便准确记录是哪个文件报的错)

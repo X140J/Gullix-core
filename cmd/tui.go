@@ -49,6 +49,35 @@ func startTui(ctx context.Context, client pb.CoreEngineClient) error {
 			},
 		},
 	})
+
+	listPanel := t.CreatePanel(tui.PanelConfig{
+		Name:       "conn-list",
+		Title:      "连接列表",
+		Width:      -25,  // 宽度占终端宽度的25%
+		MinWidth:   15,   // 最小宽度15列，小于此宽度会隐藏
+		Scrollable: true, // 列表内容可滚动
+	})
+
+	t.AddLeft(listPanel)
+
+	refreshPanel := func() {
+		if p := t.Panel("conn-list"); p != nil {
+			peers, err := client.GetAllConnections(ctx, nil)
+			if err != nil {
+				logger.Sugar.Warnf("GetAllConnections ERROR:%s", err)
+			}
+			var text string
+			text += fmt.Sprintf("connect list: \n")
+			for _, v := range peers.List {
+				text += fmt.Sprintf("Name: %s | Addr: %s | Status: %s \n", v.Name, v.Addr, v.Status)
+			}
+
+			p.SetContent(text)
+		}
+	}
+
+	refreshPanel()
+
 	// 在后台 goroutine 中通过 t.AddMessage(tui.RoleSystem, "日志信息") 添加日志
 	err := t.Run(ctx)
 	if err != nil {
