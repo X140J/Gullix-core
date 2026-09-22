@@ -3,6 +3,7 @@ module core
 go 1.27.0
 
 require (
+	github.com/paularlott/cli v0.9.1
 	github.com/quic-go/quic-go v0.62.0
 	go.uber.org/zap v1.28.0
 	golang.org/x/sys v0.48.0
@@ -17,6 +18,7 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/net v0.59.0 // indirect
+	golang.org/x/term v0.46.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260918162117-cecb64721679 // indirect
 )

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	JettyNat "core/jetty_nat"
 	"core/logger"
 	"os"
@@ -26,9 +27,17 @@ func main() {
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		<-sigCh
+	ctx, cancel := context.WithCancel(context.Background())
+
+	if err := Load(ctx); err != nil {
+		logger.Sugar.Errorf("核心启动失败: %v", err)
+		logger.Sugar.Fatal(err)
+	}
+
+	select {
+	case <-sigCh:
 		logger.Sugar.Infof("正在关闭...")
+		cancel()
 		// 通过 GetManager 读取，避免与启动流程并发读写全局变量
 		if m := JettyNat.GetManager(); m != nil {
 			m.CloseAllConnection()
@@ -37,10 +46,6 @@ func main() {
 		// 给关闭流程一点时间完成
 		time.Sleep(500 * time.Millisecond)
 		os.Exit(0)
-	}()
 
-	if err := Load(); err != nil {
-		logger.Sugar.Errorf("核心启动失败: %v", err)
-		logger.Sugar.Fatal(err)
 	}
 }

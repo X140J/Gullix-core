@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/subtle"
@@ -58,7 +59,7 @@ func generateMemoryTLSCert() (tls.Certificate, error) {
 const maxAPIRequestBody = 1 << 20 // 1 MiB
 
 // StartAPIServer 启动核心引擎的常驻 HTTPS 监听循环
-func StartAPIServer(addr string) error {
+func StartAPIServer(ctx context.Context, addr string) error {
 	if CorePassKey == "" {
 		err := errors.New("核心通信密钥为空，拒绝启动本地 API（请在 config/core.ini 配置 PassKey）")
 		logger.Sugar.Error(err)
@@ -132,7 +133,13 @@ func StartAPIServer(addr string) error {
 	}
 
 	logger.Sugar.Infof("核心 API 监听引擎已启动 (HTTPS模式)，正在监听: https://%s", addr)
-
+	go func() {
+		<-ctx.Done()
+		err := server.Close()
+		if err != nil {
+			logger.Sugar.Warnf("close API filed: %s", err)
+		}
+	}()
 	if err := server.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Sugar.Errorf("API 服务器异常退出: %v", err)
 		return err

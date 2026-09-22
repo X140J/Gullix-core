@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"core/auth"
 	"core/cmd"
 	"core/engine"
@@ -8,7 +9,7 @@ import (
 	"core/logger"
 )
 
-func Load() (err error) {
+func Load(ctx context.Context) (err error) {
 	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.CONFIG_PATH)
 	if err != nil {
 		logger.Sugar.Error("加载/创建配置文件失败:", err)
@@ -43,7 +44,6 @@ func Load() (err error) {
 		logger.Sugar.Infof("已自动生成本地通信密钥并写入 %s", JettyNat.CONFIG_PATH)
 	}
 
-	// 在启动任何监听之前，唯一一次写入通信密钥，避免并发写
 	engine.SetPassKey(appCfg.Key.PassKey)
 
 	m, err := JettyNat.CreatManager(appCfg)
@@ -54,13 +54,24 @@ func Load() (err error) {
 
 	engine.InitEngine(m)
 	go func() {
-		err := engine.StartGRPCServer(appCfg.Common.CoreGRPCAddr)
+		err := engine.StartGRPCServer(ctx, appCfg.Common.CoreGRPCAddr)
 		if err != nil {
 			logger.Sugar.Warnf("开启GRPC服务失败: %s", err)
 		}
-		cmd.StartBash()
+
 	}()
-	err = engine.StartAPIServer(appCfg.Common.DaemonAddr)
+	go func() {
+		err = engine.StartAPIServer(ctx, appCfg.Common.DaemonAddr)
+		if err != nil {
+			logger.Sugar.Warnf("开启API服务失败: %s", err)
+		}
+	}()
+	go func() {
+		err = cmd.StartBash(ctx)
+		if err != nil {
+			logger.Sugar.Warnf("开启Tui服务失败: %s", err)
+		}
+	}()
 
 	return err
 }
