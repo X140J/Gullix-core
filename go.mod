@@ -15,6 +15,7 @@ require (
 )
 
 require (
+	atomicgo.dev/isadmin v1.1.1 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/net v0.59.0 // indirect
