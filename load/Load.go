@@ -7,11 +7,10 @@ import (
 	"core/engine"
 	JettyNat "core/jetty_nat"
 	"core/logger"
-	"os"
 	"sync"
 )
 
-func Load(ctx context.Context, sig chan os.Signal) (wge *sync.WaitGroup, err error) {
+func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, err error) {
 	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.CONFIG_PATH)
 	if err != nil {
 		logger.Sugar.Error("加载/创建配置文件失败:", err)
@@ -70,7 +69,7 @@ func Load(ctx context.Context, sig chan os.Signal) (wge *sync.WaitGroup, err err
 	}()
 
 	go func() {
-		err := cmd.StartBash(ctx, &wg, sig)
+		err := cmd.StartBash(ctx, &wg, cancel)
 		if err != nil {
 			logger.Sugar.Warnf("开启Tui服务失败: %s", err)
 		}

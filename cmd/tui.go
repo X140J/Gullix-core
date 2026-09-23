@@ -5,15 +5,13 @@ import (
 	pb "core/core_grpc"
 	"core/logger"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/paularlott/cli/tui"
 )
 
-func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, sig chan os.Signal, client pb.CoreEngineClient) error {
+func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, cancel context.CancelFunc, client pb.CoreEngineClient) error {
 	var t *tui.TUI
 	t = tui.New(tui.Config{
 		StatusLeft:  "Gullix Console",
@@ -47,10 +45,8 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 
 			{
 				Name: "exit", Description: "退出", Handler: func(_ string) {
-					wg.Go(func() {
-						t.Exit()
-						sig <- syscall.SIGTERM
-					})
+					t.Exit()
+					cancel()
 				},
 			},
 		},
@@ -73,9 +69,9 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 				logger.Sugar.Warnf("GetAllConnections ERROR:%s", err)
 			}
 			var text strings.Builder
-			text.WriteString(fmt.Sprintf("connect list: \n"))
+			text.WriteString(fmt.Sprintf("connect list: \n "))
 			for _, v := range peers.List {
-				text.WriteString(fmt.Sprintf("Name: %s | Addr: %s | Status: %s \n", v.Name, v.Addr, v.Status))
+				text.WriteString(fmt.Sprintf("Name: %s\n  Addr: %s\n  Status: %s\n  ", v.Name, v.Addr, v.Status))
 			}
 
 			p.SetContent(text.String())
@@ -84,7 +80,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 
 	refreshPanel()
 
-	StartEventForwarder(ctx, wg, t, subscriberBroker(ctx, wg))
+	StartEventForwarder(ctx, wg, t, subscriberBroker(ctx, wg), refreshPanel)
 
 	err := t.Run(ctx)
 	if err != nil {

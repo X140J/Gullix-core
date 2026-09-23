@@ -6,7 +6,6 @@ import (
 	JettyNat "core/jetty_nat"
 	"core/logger"
 	"crypto/tls"
-	"os"
 	"sync"
 	"time"
 
@@ -15,7 +14,7 @@ import (
 	"google.golang.org/grpc/metadata"
 )
 
-func StartBash(ctx context.Context, wg *sync.WaitGroup, sig chan os.Signal) error {
+func StartBash(ctx context.Context, wg *sync.WaitGroup, cancel context.CancelFunc) error {
 	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.CONFIG_PATH)
 	if err != nil {
 		logger.Sugar.Error("加载/创建配置文件失败:", err)
@@ -46,7 +45,7 @@ func StartBash(ctx context.Context, wg *sync.WaitGroup, sig chan os.Signal) erro
 		ctx:    ctx,
 		client: client,
 	})
-	err = startTui(ctx, ctxGrpc, wg, sig, client)
+	err = startTui(ctx, ctxGrpc, wg, cancel, client)
 	if err != nil {
 		return err
 	}

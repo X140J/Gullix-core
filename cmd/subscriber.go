@@ -43,7 +43,7 @@ func subscriberBroker(ctx context.Context, wg *sync.WaitGroup) subscriber {
 }
 
 // StartEventForwarder 启动一个 goroutine，将 JettyNat 事件转发到 TUI 消息通道
-func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, sub subscriber) {
+func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, sub subscriber, ref func()) {
 	msgCh := make(chan tuiMessage, 100) // 带缓冲的消息通道
 	wg.Go(func() {
 		defer close(msgCh)
@@ -57,21 +57,25 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 					return // 频道已关闭
 				}
 				msgCh <- tuiMessage{tui.RoleSystem, fmt.Sprintf("NewConnection: %s", n.Name)}
+				ref()
 			case n, ok := <-sub.NewDisconnectCh:
 				if !ok {
 					return
 				}
 				msgCh <- tuiMessage{tui.RoleSystem, fmt.Sprintf("%s DisConnected", n.Name)}
+				ref()
 			case n, ok := <-sub.NewForwardCh:
 				if !ok {
 					return
 				}
 				msgCh <- tuiMessage{tui.RoleSystem, fmt.Sprintf("NewForward: %s ,Proto: %s,Addr: %s -> %s,Target: %s", n.Name, n.Info.Proto, n.Info.LAddr, n.Info.RAddr, n.Target.Name)}
+				ref()
 			case n, ok := <-sub.NewDisForwardCh:
 				if !ok {
 					return
 				}
 				msgCh <- tuiMessage{tui.RoleSystem, fmt.Sprintf("DisForward: %s ,Proto: %s,Addr: %s -> %s,Target: %s", n.Name, n.Info.Proto, n.Info.LAddr, n.Info.RAddr, n.Target.Name)}
+				ref()
 			}
 		}
 	})

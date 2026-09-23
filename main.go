@@ -29,7 +29,7 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	ctx, cancel := context.WithCancel(context.Background())
 
-	wg, err := load.Load(ctx, sigCh)
+	wg, err := load.Load(ctx, cancel)
 	if err != nil {
 		logger.Sugar.Errorf("核心启动失败: %v", err)
 		logger.Sugar.Fatal(err)
@@ -37,14 +37,16 @@ func main() {
 
 	select {
 	case <-sigCh:
-		logger.Sugar.Infof("正在关闭...")
-		cancel()
-		// 通过 GetManager 读取，避免与启动流程并发读写全局变量
-		if m := JettyNat.GetManager(); m != nil {
-			m.CloseAllConnection()
-			m.Cancel()
-		}
-		wg.Wait()
-		os.Exit(0)
+	case <-ctx.Done():
 	}
+
+	logger.Sugar.Infof("正在关闭...")
+	cancel()
+	// 通过 GetManager 读取，避免与启动流程并发读写全局变量
+	if m := JettyNat.GetManager(); m != nil {
+		m.CloseAllConnection()
+		m.Cancel()
+	}
+	wg.Wait()
+	os.Exit(0)
 }
