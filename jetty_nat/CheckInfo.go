@@ -9,5 +9,5 @@ func (info *Info) checkInfo() (err error) {
 		return err
 	}
 
-	return err
+	return nil
 }

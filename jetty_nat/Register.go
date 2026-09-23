@@ -86,6 +86,7 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 		return info, err
 	}
 
+	info.SetStatus("Online")
 	logger.Sugar.Infoln("peer connected:", info.Name)
 	go info.watchConn(conn)
 
