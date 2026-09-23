@@ -3,6 +3,10 @@ package cmd
 import (
 	"context"
 	"core/core_grpc"
+	"fmt"
+	"net"
+	"strconv"
+	"strings"
 )
 
 type bashMrg struct {
@@ -14,9 +18,74 @@ type bashMrg struct {
 var bash *bashMrg
 
 func (m *bashMrg) DirectConnect(addr string) error {
+	if err := isValidAddr(addr); err != nil {
+		return err
+	}
 	_, err := m.client.DirectConnect(m.ctx, &core_grpc.DirectConnectRequest{Addr: addr})
 	if err != nil {
 		return err
 	}
 	return nil
+}
+
+func (m *bashMrg) DisConnect(name string) error {
+	_, err := m.client.DisconnectInfoByName(m.ctx, &core_grpc.GetInfoByNameRequest{Name: name})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *bashMrg) RemoveConnect(name string) error {
+	_, err := m.client.RemoveInfoByName(m.ctx, &core_grpc.GetInfoByNameRequest{Name: name})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func isValidAddr(addr string) error {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("格式错误（应为 host:port）：%w", err)
+	}
+	if host == "" {
+		return fmt.Errorf("主机不能为空")
+	}
+
+	// 允许 IP 或域名：IP 用 ParseIP，域名用基础规则检查
+	if net.ParseIP(host) == nil {
+		if !isValidHostname(host) {
+			return fmt.Errorf("非法主机名：%s", host)
+		}
+	}
+
+	p, err := strconv.Atoi(port)
+	if err != nil || p < 1 || p > 65535 {
+		return fmt.Errorf("非法端口：%s", port)
+	}
+	return nil
+}
+
+func isValidHostname(host string) bool {
+	if len(host) == 0 || len(host) > 253 {
+		return false
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if len(label) == 0 || len(label) > 63 {
+			return false
+		}
+		for i, r := range label {
+			ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+				(r >= '0' && r <= '9') || r == '-'
+			if !ok {
+				return false
+			}
+			// 连字符不能在开头或结尾
+			if r == '-' && (i == 0 || i == len(label)-1) {
+				return false
+			}
+		}
+	}
+	return true
 }

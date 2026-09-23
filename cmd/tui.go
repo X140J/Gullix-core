@@ -24,21 +24,35 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 		},
 		Commands: []*tui.Command{
 			{
-				Name:        "connect",
+				Name:        "DirectConnect",
 				Description: "连接到指定的 gRPC 服务端，用法: connect <ip:port>",
 				Handler: func(input string) {
-					// 这里同样可以解析 input，但为了统一逻辑，建议复用 OnSubmit 的解析
-					// 或者直接在这里调用解析函数
-					parts := strings.Split(input, ":")
-					if len(parts) > 1 {
-						_, err := client.DirectConnect(grpcCtx, &pb.DirectConnectRequest{Addr: input})
-						if err != nil {
-							logger.Sugar.Warnf("连接失败")
-							t.AddMessage(tui.RoleSystem, fmt.Sprintf("连接失败 : %s", err))
-							return
-						}
-					} else {
-						t.AddMessage(tui.RoleSystem, "用法: connect <ip:port>")
+					err := bash.DirectConnect(input)
+					if err != nil {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("连接失败 : %s", err))
+						return
+					}
+				},
+			},
+
+			{
+				Name:        "DisConnect",
+				Description: "主动断开连接，用法: DisConnect <name>",
+				Handler: func(args string) {
+					err := bash.DisConnect(args)
+					if err != nil {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("断开连接失败: %s", err))
+					}
+				},
+			},
+
+			{
+				Name:        "RemoveConnect",
+				Description: "主动断开并删除连接，用法: RemoveConnect <name>",
+				Handler: func(args string) {
+					err := bash.RemoveConnect(args)
+					if err != nil {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
 					}
 				},
 			},
@@ -71,7 +85,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			var text strings.Builder
 			text.WriteString(fmt.Sprintf("connect list: \n "))
 			for _, v := range peers.List {
-				text.WriteString(fmt.Sprintf("Name: %s\n  Addr: %s\n  Status: %s\n  ", v.Name, v.Addr, v.Status))
+				text.WriteString(fmt.Sprintf("Name: %s\n  Addr: %s\n  Status: %s\n ", v.Name, v.Addr, v.Status))
 			}
 
 			p.SetContent(text.String())

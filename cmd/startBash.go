@@ -42,8 +42,9 @@ func StartBash(ctx context.Context, wg *sync.WaitGroup, cancel context.CancelFun
 	)
 
 	bash = new(bashMrg{
-		ctx:    ctx,
+		ctx:    ctxGrpc,
 		client: client,
+		cancel: cancel,
 	})
 	err = startTui(ctx, ctxGrpc, wg, cancel, client)
 	if err != nil {

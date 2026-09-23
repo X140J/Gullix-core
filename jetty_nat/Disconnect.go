@@ -1,27 +1,25 @@
 package JettyNat
 
 import (
+	"errors"
 	"fmt"
 
 	"core/logger"
 )
 
 func (info *Info) Remove() error {
-	err := info.Close()
-	if err != nil {
-		return err
-	}
+	_ = info.Close()
 
 	m := GetManager()
 	if m == nil {
-		return err
+		return errors.New("get jettyMgr filed")
 	}
 
 	// 必须持锁删除：m.jetty 同时被查询接口遍历，无锁 delete 会 fatal
 	m.mu.Lock()
 	delete(m.jetty, info.Addr.String())
 	m.mu.Unlock()
-	return err
+	return nil
 }
 
 func (info *Info) Close() error {

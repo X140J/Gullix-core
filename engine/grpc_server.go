@@ -18,7 +18,7 @@ import (
 )
 
 // AuthInterceptor gRPC 鉴权拦截器
-func AuthInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+func AuthInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 	// 服务端未配置密钥时必须拒绝：否则「空 == 空」会让任何本机进程都能调用核心接口
 	if CorePassKey == "" {
 		logger.Sugar.Error("gRPC 拒绝调用：核心未配置通信密钥 (PassKey)")
@@ -91,7 +91,7 @@ func StartGRPCServer(ctx context.Context, wg *sync.WaitGroup, addr string) error
 }
 
 // RecoveryInterceptor 全局崩溃恢复拦截器
-func RecoveryInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp interface{}, err error) {
+func RecoveryInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.Sugar.Errorf("gRPC 致命崩溃被拦截 [%s]: %v", info.FullMethod, r)
