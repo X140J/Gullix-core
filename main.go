@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 )
 
 func main() {
@@ -29,7 +28,8 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	ctx, cancel := context.WithCancel(context.Background())
 
-	if err := Load(ctx); err != nil {
+	wg, err := Load(ctx, sigCh)
+	if err != nil {
 		logger.Sugar.Errorf("核心启动失败: %v", err)
 		logger.Sugar.Fatal(err)
 	}
@@ -43,9 +43,7 @@ func main() {
 			m.CloseAllConnection()
 			m.Cancel()
 		}
-		// 给关闭流程一点时间完成
-		time.Sleep(500 * time.Millisecond)
+		wg.Wait()
 		os.Exit(0)
-
 	}
 }

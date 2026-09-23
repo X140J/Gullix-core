@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net"
+	"sync"
 
 	"core/core_grpc"
 	"core/logger"
@@ -44,7 +45,7 @@ func AuthInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServe
 }
 
 // StartGRPCServer 启动核心引擎的常驻 gRPC 监听循环
-func StartGRPCServer(ctx context.Context, addr string) error {
+func StartGRPCServer(ctx context.Context, wg *sync.WaitGroup, addr string) error {
 	if CorePassKey == "" {
 		err := errors.New("核心通信密钥为空，拒绝启动 gRPC 服务（请在 config/core.ini 配置 PassKey）")
 		logger.Sugar.Error(err)
@@ -76,10 +77,12 @@ func StartGRPCServer(ctx context.Context, addr string) error {
 	core_grpc.RegisterCoreEngineServer(grpcServer, &CoreGrpcServer{})
 
 	logger.Sugar.Infof("核心 gRPC 监听引擎已启动 (安全模式)，正在监听: %s", addr)
-	go func() {
+	wg.Go(func() {
 		<-ctx.Done()
 		grpcServer.GracefulStop()
-	}()
+		logger.Sugar.Infof("核心 gRPC 监听引擎已退出，Addr: %s", addr)
+	})
+
 	if err := grpcServer.Serve(lis); err != nil {
 		logger.Sugar.Errorf("gRPC 服务器异常退出: %v", err)
 		return err

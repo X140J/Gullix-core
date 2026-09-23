@@ -5,12 +5,15 @@ import (
 	pb "core/core_grpc"
 	"core/logger"
 	"fmt"
+	"os"
 	"strings"
+	"sync"
+	"syscall"
 
 	"github.com/paularlott/cli/tui"
 )
 
-func startTui(ctx context.Context, client pb.CoreEngineClient) error {
+func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, sig chan os.Signal, client pb.CoreEngineClient) error {
 	var t *tui.TUI
 	t = tui.New(tui.Config{
 		StatusLeft:  "Gullix Console",
@@ -30,7 +33,7 @@ func startTui(ctx context.Context, client pb.CoreEngineClient) error {
 					// 或者直接在这里调用解析函数
 					parts := strings.Split(input, ":")
 					if len(parts) > 1 {
-						_, err := client.DirectConnect(ctx, &pb.DirectConnectRequest{Addr: input})
+						_, err := client.DirectConnect(grpcCtx, &pb.DirectConnectRequest{Addr: input})
 						if err != nil {
 							logger.Sugar.Warnf("连接失败")
 							t.AddMessage(tui.RoleSystem, fmt.Sprintf("连接失败 : %s", err))
@@ -44,7 +47,10 @@ func startTui(ctx context.Context, client pb.CoreEngineClient) error {
 
 			{
 				Name: "exit", Description: "退出", Handler: func(_ string) {
-					t.Exit()
+					wg.Go(func() {
+						t.Exit()
+						sig <- syscall.SIGTERM
+					})
 				},
 			},
 		},
@@ -62,23 +68,24 @@ func startTui(ctx context.Context, client pb.CoreEngineClient) error {
 
 	refreshPanel := func() {
 		if p := t.Panel("conn-list"); p != nil {
-			peers, err := client.GetAllConnections(ctx, nil)
+			peers, err := client.GetAllConnections(grpcCtx, nil)
 			if err != nil {
 				logger.Sugar.Warnf("GetAllConnections ERROR:%s", err)
 			}
-			var text string
-			text += fmt.Sprintf("connect list: \n")
+			var text strings.Builder
+			text.WriteString(fmt.Sprintf("connect list: \n"))
 			for _, v := range peers.List {
-				text += fmt.Sprintf("Name: %s | Addr: %s | Status: %s \n", v.Name, v.Addr, v.Status)
+				text.WriteString(fmt.Sprintf("Name: %s | Addr: %s | Status: %s \n", v.Name, v.Addr, v.Status))
 			}
 
-			p.SetContent(text)
+			p.SetContent(text.String())
 		}
 	}
 
 	refreshPanel()
 
-	// 在后台 goroutine 中通过 t.AddMessage(tui.RoleSystem, "日志信息") 添加日志
+	StartEventForwarder(ctx, wg, t, subscriberBroker(ctx, wg))
+
 	err := t.Run(ctx)
 	if err != nil {
 		logger.Sugar.Errorf("控制台开启失败: %s", err)

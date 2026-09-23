@@ -12,7 +12,7 @@ import (
 	"golang.zx2c4.com/wintun"
 )
 
-func OpenTun(ctx context.Context, name string, virtualIP string) (interface{}, error) {
+func OpenTun(ctx context.Context, name string, virtualIP string) (any, error) {
 	// 1. 创建虚拟网卡
 	adapter, err := wintun.CreateAdapter(name, "Wintun", nil)
 	if err != nil {

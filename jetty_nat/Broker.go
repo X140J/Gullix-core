@@ -134,14 +134,13 @@ func (b *Broker[T]) Publish(msg T) {
 
 // 原来的单通道变成了广播中心
 var (
-	NewConnectCh        = NewBroker[*Info]()
-	NewDisconnectCh     = NewBroker[*Info]()
-	NewForwardCh        = NewBroker[*Forward]()
-	NewDisForwardCh     = NewBroker[*Forward]()
-	FlushConnectsListCh = NewBroker[int]()
-	CurrentSpeedCh      = NewBroker[CurrentSpeed]()
-	NewForWardServer    = NewBroker[ForwardServer]()
-	ConfigReLoadCh      = NewBroker[*AppConfig]()
+	NewConnectCh    = NewBroker[*Info]()
+	NewDisconnectCh = NewBroker[*Info]()
+	NewForwardCh    = NewBroker[*Forward]()
+	NewDisForwardCh = NewBroker[*Forward]()
+	NewWarnCh       = NewBroker[error]()
+	CurrentSpeedCh  = NewBroker[CurrentSpeed]()
+	ConfigReLoadCh  = NewBroker[*AppConfig]()
 )
 
 func SendNewConnectCh(info *Info) {
@@ -160,8 +159,8 @@ func SendNewDisForwardCh(f *Forward) {
 	NewDisForwardCh.Publish(f)
 }
 
-func SendFlushConnectsListCh(num int) {
-	FlushConnectsListCh.Publish(num)
+func SendNewWarnCh(err error) {
+	NewWarnCh.Publish(err)
 }
 
 // SendBack 通过uint64的id发送回信息
