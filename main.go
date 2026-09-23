@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	JettyNat "core/jetty_nat"
+	"core/load"
 	"core/logger"
 	"os"
 	"os/signal"
@@ -28,7 +29,7 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	ctx, cancel := context.WithCancel(context.Background())
 
-	wg, err := Load(ctx, sigCh)
+	wg, err := load.Load(ctx, sigCh)
 	if err != nil {
 		logger.Sugar.Errorf("核心启动失败: %v", err)
 		logger.Sugar.Fatal(err)
