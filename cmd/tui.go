@@ -11,16 +11,36 @@ import (
 	"github.com/paularlott/cli/tui"
 )
 
+type connections struct {
+	infos []*pb.InfoDTO
+	mu    sync.Mutex
+}
+
+func (c *connections) refreshConnection(peers []*pb.InfoDTO) {
+	c.mu.Lock()
+	c.infos = peers
+	c.mu.Unlock()
+}
+
+func (c *connections) infosNameToStrings() []string {
+	var s []string
+	for _, v := range c.infos {
+		s = append(s, v.Name)
+	}
+
+	return s
+}
+
 func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, cancel context.CancelFunc, client pb.CoreEngineClient) error {
 	var t *tui.TUI
+	var refreshPanel func()
+	var connection connections
+
 	t = tui.New(tui.Config{
 		StatusLeft:  "Gullix Console",
 		StatusRight: "Ctrl+C to exit",
 		OnSubmit: func(text string) {
-			// 这里处理你输入的命令
-			// 例如：通过 gRPC 发送命令
 
-			t.AddMessage(tui.RoleSystem, "Executing: "+text)
 		},
 		Commands: []*tui.Command{
 			{
@@ -38,6 +58,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			{
 				Name:        "DisConnect",
 				Description: "主动断开连接，用法: DisConnect <name>",
+				Args:        append(connection.infosNameToStrings()),
 				Handler: func(args string) {
 					err := bash.DisConnect(args)
 					if err != nil {
@@ -49,11 +70,13 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			{
 				Name:        "RemoveConnect",
 				Description: "主动断开并删除连接，用法: RemoveConnect <name>",
+				Args:        connection.infosNameToStrings(),
 				Handler: func(args string) {
 					err := bash.RemoveConnect(args)
 					if err != nil {
 						t.AddMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
 					}
+					refreshPanel()
 				},
 			},
 
@@ -76,15 +99,16 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 
 	t.AddLeft(listPanel)
 
-	refreshPanel := func() {
+	refreshPanel = func() {
 		if p := t.Panel("conn-list"); p != nil {
 			peers, err := client.GetAllConnections(grpcCtx, nil)
 			if err != nil {
 				logger.Sugar.Warnf("GetAllConnections ERROR:%s", err)
 			}
+			connection.refreshConnection(peers.List)
 			var text strings.Builder
 			text.WriteString(fmt.Sprintf("connect list: \n "))
-			for _, v := range peers.List {
+			for _, v := range connection.infos {
 				text.WriteString(fmt.Sprintf("Name: %s\n  Addr: %s\n  Status: %s\n ", v.Name, v.Addr, v.Status))
 			}
 
