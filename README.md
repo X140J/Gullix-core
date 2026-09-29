@@ -1,1 +1,1 @@
-# Gullix-coer
+# Gullix-core
