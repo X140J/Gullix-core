@@ -1,10 +1,21 @@
+/*
+Copyright (C) 2026 X140J
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+*/
+
 package JettyNat
 
 import (
 	"context"
 	"fmt"
 	"net"
+	"sort"
 	"sync"
+	"time"
 
 	"core/logger"
 
@@ -165,4 +176,163 @@ func DirectConnect(ctx context.Context, targetAddr net.Addr) (*quic.Conn, error)
 	}
 
 	return conn, nil
+}
+
+func (m *NatInfoManager) GetAllConnections() []*Info {
+	var JettyInfos []*Info
+
+	m.mu.Lock()
+	for _, info := range m.jetty {
+		JettyInfos = append(JettyInfos, info)
+	}
+	m.mu.Unlock()
+
+	return JettyInfos
+}
+
+func (m *NatInfoManager) GetAllConnectionsOrderByName() []*Info {
+
+	m.mu.Lock()
+	JettyInfos := make([]*Info, 0, len(m.jetty))
+	for _, info := range m.jetty {
+		JettyInfos = append(JettyInfos, info)
+	}
+	m.mu.Unlock()
+
+	// Name 由 info.mu 保护，排序必须在锁外通过 GetName 读取
+	sort.Slice(JettyInfos, func(i, j int) bool {
+		return JettyInfos[i].GetName() < JettyInfos[j].GetName()
+	})
+
+	return JettyInfos
+}
+
+func (m *NatInfoManager) GetAllOnlineConnectionsOrderByName() []*Info {
+	m.mu.Lock()
+	all := make([]*Info, 0, len(m.jetty))
+	for _, info := range m.jetty {
+		all = append(all, info)
+	}
+	m.mu.Unlock()
+
+	// Status 由 info.mu 保护，不能持 m.mu 读取，否则与心跳协程竞争
+	JettyInfos := make([]*Info, 0, len(all))
+	for _, info := range all {
+		if info.GetStatus() == "Online" {
+			JettyInfos = append(JettyInfos, info)
+		}
+	}
+
+	sort.Slice(JettyInfos, func(i, j int) bool {
+		return JettyInfos[i].GetName() < JettyInfos[j].GetName()
+	})
+	return JettyInfos
+}
+
+func (m *NatInfoManager) CloseAllConnection() {
+	infos := m.GetAllConnections()
+	for _, v := range infos {
+		v.Close()
+	}
+	return
+}
+
+func (m *NatInfoManager) CloseByName(name string) {
+	info, ok := m.GetByName(name)
+	if ok {
+		info.Close()
+	}
+}
+
+func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info *Info, err error) {
+	defer func() {
+		if err != nil {
+			logger.Sugar.Error("已拒绝连接: ", err)
+
+			if info != nil {
+				info.mu.Lock()
+				info.Status = "Offline"
+				info.mu.Unlock()
+			}
+
+			if conn != nil {
+				conn.CloseWithError(400, err.Error())
+			}
+			return
+		}
+	}()
+
+	remoteAddr := conn.RemoteAddr()
+
+	remoteID := remoteAddr.String()
+	ip, err := m.TunIPPool.Acquire(remoteID)
+	if err != nil {
+		// 之前这里忽略了错误，导致 ip 为 nil 时后续 tunAddr.String() 会 panic
+		return nil, fmt.Errorf("分配虚拟 IP 失败: %w", err)
+	}
+
+	m.mu.Lock()
+	info, ok := m.jetty[remoteID]
+	if !ok {
+		info = &Info{
+			Name:    remoteID,
+			Addr:    remoteAddr,
+			master:  master,
+			Mod:     mod,
+			tunAddr: ip,
+		}
+		m.jetty[remoteID] = info
+	}
+
+	info.Status = "Handshaking"
+	info.connectTime = time.Now()
+	info.quic = QuicConnection{
+		Conn:       conn,
+		DataStream: make(map[uint64]*quic.Stream),
+		WaitStream: make(map[uint64]chan *quic.Stream),
+	}
+	m.mu.Unlock()
+
+	ch := make(chan error, 1)
+	err = info.startControlStream(ch)
+	if err != nil {
+		logger.Sugar.Error("StartControlStream failed:", err)
+		return info, err
+	}
+
+	select {
+	case err := <-ch:
+		if err != nil {
+			m.mu.Lock()
+			info.Status = "Offline"
+			m.mu.Unlock()
+			return info, err
+		}
+	case <-time.After(15 * time.Second):
+		m.mu.Lock()
+		info.Status = "Offline"
+		m.mu.Unlock()
+		err = fmt.Errorf("StartControlStream failed: %s", "Timeout")
+		return info, err
+	}
+
+	err = info.checkInfo()
+	if err != nil {
+		return info, err
+	}
+
+	info.SetStatus("Online")
+	logger.Sugar.Infoln("peer connected:", info.Name)
+	go info.watchConn(conn)
+
+	go func() {
+		his := ExtractToHistory(info)
+		// 必须使用局部变量：写入命名返回值 err 会与调用方产生数据竞争
+		if err := his.SaveHistoryToTmpJSON(); err != nil {
+			logger.Sugar.Error(err)
+		}
+		SendNewConnectCh(info)
+	}()
+
+	return info, nil
 }
