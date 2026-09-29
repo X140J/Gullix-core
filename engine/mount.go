@@ -575,6 +575,7 @@ func (*CoreGrpcServer) SubscribeConnect(r *core_grpc.SubscribeConnectRequest, st
 		}
 	}
 }
+
 func (*CoreGrpcServer) SubscribeForward(r *core_grpc.SubscribeConnectRequest, stream grpc.ServerStreamingServer[core_grpc.NewForwardMsg]) error {
 	ch := JettyNat.NewForwardCh.Subscribe()
 	disCh := JettyNat.NewDisForwardCh.Subscribe()
@@ -598,6 +599,7 @@ func (*CoreGrpcServer) SubscribeForward(r *core_grpc.SubscribeConnectRequest, st
 		}
 	}
 }
+
 func (*CoreGrpcServer) SubscribeCurrentSpeed(c *core_grpc.SubscribeConnectRequest, stream grpc.ServerStreamingServer[core_grpc.CurrentSpeedMsg]) error {
 	ch := JettyNat.CurrentSpeedCh.Subscribe()
 	defer JettyNat.CurrentSpeedCh.Unsubscribe(ch)

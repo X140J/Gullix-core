@@ -3,7 +3,6 @@ package load
 import (
 	"context"
 	"core/auth"
-	"core/cmd"
 	"core/engine"
 	JettyNat "core/jetty_nat"
 	"core/logger"
@@ -65,13 +64,6 @@ func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, 
 		err = engine.StartAPIServer(ctx, &wg, appCfg.Common.DaemonAddr)
 		if err != nil {
 			logger.Sugar.Warnf("开启API服务失败: %s", err)
-		}
-	}()
-
-	go func() {
-		err := cmd.StartBash(ctx, &wg, cancel)
-		if err != nil {
-			logger.Sugar.Warnf("开启Tui服务失败: %s", err)
 		}
 	}()
 

@@ -33,9 +33,7 @@ func init() {
 }
 
 // InitLogger 初始化全局日志器，支持双端输出 (文件 + 控制台)
-// 通常在 engine.StartCoreEngine() 或者 main() 最前面调用
 func InitLogger(logFilePath string, isDebug bool) {
-	// 1. 配置日志切割 (Lumberjack)
 	hook := &lumberjack.Logger{
 		Filename:   logFilePath, // 日志文件路径，如 "./logs/gullix.log"
 		MaxSize:    10,          // 每个日志文件最大尺寸 (MB)
@@ -44,36 +42,33 @@ func InitLogger(logFilePath string, isDebug bool) {
 		Compress:   true,        // 是否压缩/归档旧文件 (gzip)
 	}
 
-	// 2. 配置编码器
 	encoderConfig := zap.NewProductionEncoderConfig()
 	encoderConfig.EncodeTime = customTimeEncoder            // 可读的时间格式
 	encoderConfig.EncodeLevel = zapcore.CapitalLevelEncoder // 文件中不需要颜色控制符
 	encoderConfig.EncodeCaller = zapcore.ShortCallerEncoder // 记录调用的文件名和行号
 
-	// 文件输出采用 JSON 格式，方便日后接入 ELK 或自动化分析
 	fileEncoder := zapcore.NewJSONEncoder(encoderConfig)
 
-	// 控制台输出采用人类可读的格式，并开启颜色
 	consoleEncoderConfig := zap.NewDevelopmentEncoderConfig()
 	consoleEncoderConfig.EncodeTime = customTimeEncoder
 	consoleEncoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder
-	//consoleEncoder := zapcore.NewConsoleEncoder(consoleEncoderConfig)
+	consoleEncoder := zapcore.NewConsoleEncoder(consoleEncoderConfig)
 
-	// 3. 动态调整日志级别
 	var level zapcore.Level
+	var core zapcore.Core
 	if isDebug {
 		level = zap.DebugLevel // 开发模式：打印所有日志
+		core = zapcore.NewTee(
+			zapcore.NewCore(fileEncoder, zapcore.AddSync(hook), level),
+			zapcore.NewCore(consoleEncoder, zapcore.AddSync(os.Stdout), level),
+		)
 	} else {
 		level = zap.InfoLevel // 生产模式：忽略 Debug 级别的日志，提升性能
+		core = zapcore.NewTee(
+			zapcore.NewCore(fileEncoder, zapcore.AddSync(hook), level),
+		)
 	}
 
-	// 4. 合并输出引擎 (双写模式)
-	core := zapcore.NewTee(
-		zapcore.NewCore(fileEncoder, zapcore.AddSync(hook), level),
-		//zapcore.NewCore(consoleEncoder, zapcore.AddSync(os.Stdout), level),
-	)
-
-	// 5. 生成最终的 Logger，并添加 Caller Skip (以便准确记录是哪个文件报的错)
 	Log = zap.New(core, zap.AddCaller())
 	Sugar = Log.Sugar()
 

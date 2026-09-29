@@ -1,4 +1,4 @@
-package cmd
+package tui
 
 import (
 	"context"
@@ -164,7 +164,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 
 	refreshPanel()
 
-	StartEventForwarder(ctx, wg, t, subscriberBroker(ctx, wg), refreshPanel)
+	StartEventForwarder(ctx, wg, t, subscriberBroker(bash.client, grpcCtx, wg), refreshPanel)
 
 	err := t.Run(ctx)
 	if err != nil {
