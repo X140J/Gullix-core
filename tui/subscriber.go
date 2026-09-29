@@ -16,11 +16,24 @@ type tuiMessage struct {
 	content string
 }
 
+type currentSpeed struct {
+	Up   uint64
+	Down uint64
+}
+
+type coreStatus struct {
+	alive      bool
+	connectNum int32
+	forwardNum int32
+	speed      currentSpeed
+}
+
 type subscriber struct {
 	NewConnectCh    chan *core_grpc.InfoDTO
 	NewDisconnectCh chan *core_grpc.InfoDTO
 	NewForwardCh    chan *core_grpc.ForwardDTO
 	NewDisForwardCh chan *core_grpc.ForwardDTO
+	coreStatusCh    chan coreStatus
 }
 
 func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg *sync.WaitGroup) *subscriber {
@@ -29,12 +42,19 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 		NewDisconnectCh chan *core_grpc.InfoDTO
 		NewForwardCh    chan *core_grpc.ForwardDTO
 		NewDisForwardCh chan *core_grpc.ForwardDTO
+		coreStatusCh    chan coreStatus
 	)
+	NewConnectCh = make(chan *core_grpc.InfoDTO, 64)
+	NewDisconnectCh = make(chan *core_grpc.InfoDTO, 64)
+	NewForwardCh = make(chan *core_grpc.ForwardDTO, 64)
+	NewDisForwardCh = make(chan *core_grpc.ForwardDTO, 64)
+	coreStatusCh = make(chan coreStatus, 64)
 	sub := &subscriber{
 		NewConnectCh:    NewConnectCh,
 		NewDisconnectCh: NewDisconnectCh,
 		NewForwardCh:    NewForwardCh,
 		NewDisForwardCh: NewDisForwardCh,
+		coreStatusCh:    coreStatusCh,
 	}
 
 	connStream, err := client.SubscribeConnect(ctx, nil)
@@ -43,6 +63,11 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 		return nil
 	}
 	forwardStream, err := client.SubscribeForward(ctx, nil)
+	if err != nil {
+		logger.Sugar.Warnf("grpc订阅连接错误信息: %s", err)
+		return nil
+	}
+	speedStream, err := client.SubscribeCurrentSpeed(ctx, nil)
 	if err != nil {
 		logger.Sugar.Warnf("grpc订阅连接错误信息: %s", err)
 		return nil
@@ -86,6 +111,31 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 		}
 	}()
 
+	go func() {
+		for {
+			recv, err := speedStream.Recv()
+			if err == io.EOF {
+				logger.Sugar.Warnf("grpc订阅连接已关闭")
+				return
+			}
+			if err != nil {
+				logger.Sugar.Warnf("grpc订阅连接错误信息: %s", err)
+				return
+			}
+			info, err := client.GetViewInfo(ctx, nil)
+			if err != nil {
+				logger.Sugar.Warnf("grpc订阅连接错误信息: %s", err)
+				return
+			}
+			coreStatusCh <- coreStatus{
+				alive:      true,
+				connectNum: info.ConnectionNum,
+				forwardNum: info.OnForwardNum,
+				speed:      currentSpeed{recv.Up, recv.Down},
+			}
+		}
+	}()
+
 	wg.Go(func() {
 		<-ctx.Done()
 		//todo:清理stream
@@ -96,7 +146,10 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 }
 
 // StartEventForwarder 启动一个 goroutine，将 JettyNat 事件转发到 TUI 消息通道
-func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, sub *subscriber, ref func()) {
+func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, sub *subscriber, ref func(), refs func(s string)) {
+	if sub == nil {
+		return
+	}
 	msgCh := make(chan tuiMessage, 100) // 带缓冲的消息通道
 	wg.Go(func() {
 		defer close(msgCh)
@@ -129,6 +182,12 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 				}
 				msgCh <- tuiMessage{tui.RoleSystem, fmt.Sprintf("DisForward: %s ,Proto: %s,Addr: %s -> %s,Target: %s", n.Name, n.Proto, n.LAddr, n.RAddr, n.TargetName)}
 				ref()
+			case n, ok := <-sub.coreStatusCh:
+				if !ok {
+					return
+				}
+				n.alive = true
+				refs(MashStatusPanel(n))
 			}
 		}
 	})

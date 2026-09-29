@@ -80,6 +80,7 @@ func StartBash(ctx context.Context, wg *sync.WaitGroup, cancel context.CancelFun
 func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, cancel context.CancelFunc, client pb.CoreEngineClient) error {
 	var t *tui.TUI
 	var refreshPanel func()
+	var refeshStatusPanel func(s string)
 	var connection connections
 
 	t = tui.New(tui.Config{
@@ -138,12 +139,20 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	listPanel := t.CreatePanel(tui.PanelConfig{
 		Name:       "conn-list",
 		Title:      "连接列表",
-		Width:      -25,  // 宽度占终端宽度的25%
-		MinWidth:   15,   // 最小宽度15列，小于此宽度会隐藏
+		Width:      -20,  // 宽度占终端宽度的25%
+		MinWidth:   1,    // 最小宽度15列，小于此宽度会隐藏
 		Scrollable: true, // 列表内容可滚动
+	})
+	statusPanel := t.CreatePanel(tui.PanelConfig{
+		Name:       "status",
+		Width:      20,
+		MinWidth:   1,
+		Scrollable: false,
+		Title:      "核心状态",
 	})
 
 	t.AddLeft(listPanel)
+	t.AddRight(statusPanel)
 
 	refreshPanel = func() {
 		if p := t.Panel("conn-list"); p != nil {
@@ -157,14 +166,26 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			for _, v := range connection.infos {
 				text.WriteString(fmt.Sprintf("Name: %s\n  Addr: %s\n  Status: %s\n ", v.Name, v.Addr, v.Status))
 			}
-
 			p.SetContent(text.String())
 		}
 	}
+	refeshStatusPanel = func(s string) {
+		p := t.Panel("status")
+		if p == nil {
+			return
+		}
+		p.SetContent(s)
+	}
 
 	refreshPanel()
+	refeshStatusPanel(MashStatusPanel(coreStatus{
+		alive:      false,
+		connectNum: 0,
+		forwardNum: 0,
+		speed:      currentSpeed{Up: 0, Down: 0},
+	}))
 
-	StartEventForwarder(ctx, wg, t, subscriberBroker(bash.client, grpcCtx, wg), refreshPanel)
+	StartEventForwarder(ctx, wg, t, subscriberBroker(bash.client, grpcCtx, wg), refreshPanel, refeshStatusPanel)
 
 	err := t.Run(ctx)
 	if err != nil {
@@ -172,4 +193,16 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 		return err
 	}
 	return nil
+}
+
+func MashStatusPanel(s coreStatus) string {
+	var core_status string
+	if s.alive {
+		core_status = tui.Styled(tui.Color(0x7EC87A), "Alive")
+	} else {
+		core_status = tui.Styled(tui.Color(0xFF4500), "Dead")
+	}
+	return fmt.Sprintf(
+		"Core Status: %s\nTotal:\n  Connections: %v\n  ForwardServers: %v\nCurrentSpeed:\n  UP: %v\n  DOWN:%v\n",
+		core_status, s.connectNum, s.forwardNum, s.speed.Up, s.speed.Down)
 }

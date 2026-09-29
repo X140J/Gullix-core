@@ -616,3 +616,10 @@ func (*CoreGrpcServer) SubscribeCurrentSpeed(c *core_grpc.SubscribeConnectReques
 		}
 	}
 }
+
+func (*CoreGrpcServer) GetViewInfo(context.Context, *core_grpc.NullRequest) (*core_grpc.GetViewInfoResponse, error) {
+	return &core_grpc.GetViewInfoResponse{
+		OnForwardNum:  int32(len(CoreManager.GetAllOnForWardServers())),
+		ConnectionNum: int32(len(CoreManager.GetAllConnections())),
+	}, nil
+}
