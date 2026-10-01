@@ -161,7 +161,7 @@ func (m *NatInfoManager) GetUDPConn(addr *net.UDPAddr) (*net.UDPConn, error) {
 
 // FlushConfig 刷新内存中的config
 func (m *NatInfoManager) FlushConfig() error {
-	appCfg, err := LoadOrCreateConfig(CONFIG_PATH)
+	appCfg, err := LoadOrCreateConfig(ConfigPath)
 	if err != nil {
 		logger.Sugar.Error("加载/创建配置文件失败:", err)
 		return err

@@ -38,7 +38,7 @@ func (c *connections) infosNameToStrings() []string {
 }
 
 func StartBash(ctx context.Context, wg *sync.WaitGroup, cancel context.CancelFunc) error {
-	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.CONFIG_PATH)
+	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.ConfigPath)
 	if err != nil {
 		logger.Sugar.Error("加载/创建配置文件失败:", err)
 		return err
@@ -196,13 +196,13 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 }
 
 func MashStatusPanel(s coreStatus) string {
-	var core_status string
+	var status string
 	if s.alive {
-		core_status = tui.Styled(tui.Color(0x7EC87A), "Alive")
+		status = tui.Styled(tui.Color(0x7EC87A), "Alive")
 	} else {
-		core_status = tui.Styled(tui.Color(0xFF4500), "Dead")
+		status = tui.Styled(tui.Color(0xFF4500), "Dead")
 	}
 	return fmt.Sprintf(
 		"Core Status: %s\nTotal:\n  Connections: %v\n  ForwardServers: %v\nCurrentSpeed:\n  UP: %v\n  DOWN:%v\n",
-		core_status, s.connectNum, s.forwardNum, s.speed.Up, s.speed.Down)
+		status, s.connectNum, s.forwardNum, s.speed.Up, s.speed.Down)
 }

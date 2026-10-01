@@ -10,7 +10,7 @@ import (
 )
 
 func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, err error) {
-	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.CONFIG_PATH)
+	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.ConfigPath)
 	if err != nil {
 		logger.Sugar.Error("加载/创建配置文件失败:", err)
 		return nil, err
@@ -23,7 +23,7 @@ func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, 
 		}
 		appCfg.Key.PublicKey = pubKey
 		appCfg.Key.PrivateKey = privKey
-		if err := appCfg.SaveConfig(JettyNat.CONFIG_PATH); err != nil {
+		if err := appCfg.SaveConfig(JettyNat.ConfigPath); err != nil {
 			logger.Sugar.Error("保存密钥到配置文件失败:", err)
 			return nil, err
 		}
@@ -37,11 +37,11 @@ func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, 
 			return nil, err
 		}
 		appCfg.Key.PassKey = passKey
-		if err := appCfg.SaveConfig(JettyNat.CONFIG_PATH); err != nil {
+		if err := appCfg.SaveConfig(JettyNat.ConfigPath); err != nil {
 			logger.Sugar.Error("保存通信密钥到配置文件失败:", err)
 			return nil, err
 		}
-		logger.Sugar.Infof("已自动生成本地通信密钥并写入 %s", JettyNat.CONFIG_PATH)
+		logger.Sugar.Infof("已自动生成本地通信密钥并写入 %s", JettyNat.ConfigPath)
 	}
 
 	engine.SetPassKey(appCfg.Key.PassKey)

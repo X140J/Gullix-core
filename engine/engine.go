@@ -10,10 +10,6 @@ import (
 	"core/logger"
 )
 
-// ==========================================
-// 2. 核心路由管理器
-// ==========================================
-
 var CoreManager *JettyNat.NatInfoManager
 
 // HandlerFunc 定义了每个指令的标准处理函数签名
@@ -50,7 +46,6 @@ func Dispatch(reqJSON []byte, r *http.Request) EngineResponse {
 		return EngineResponse{Success: false, Message: "非法的指令格式"}
 	}
 
-	// 从 map 中查找对应的挂载函数
 	routerMu.RLock()
 	handler, exists := router[req.Action]
 	routerMu.RUnlock()
@@ -59,6 +54,5 @@ func Dispatch(reqJSON []byte, r *http.Request) EngineResponse {
 		return EngineResponse{Success: false, Message: fmt.Sprintf("未知的操作指令: %s", req.Action)}
 	}
 
-	// 找到后直接执行，并把 Payload 传给它
 	return handler(req.Payload)
 }

@@ -30,7 +30,7 @@ import (
 	"gopkg.in/ini.v1"
 )
 
-const CONFIG_PATH = "./config/core.ini"
+const ConfigPath = "./config/core.ini"
 
 // AppConfig 对应整个 ini 文件
 type AppConfig struct {
@@ -229,7 +229,7 @@ func (m *NatInfoManager) UpdateConfig(currentDTO AppConfigDTO) error {
 	cfg.Whitelist = currentDTO.Whitelist
 	cfg.mu.Unlock()
 
-	return cfg.SaveConfig(CONFIG_PATH)
+	return cfg.SaveConfig(ConfigPath)
 }
 
 func (a *AppConfig) DTO() *core_grpc.AppConfigDTO {
