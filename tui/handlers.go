@@ -44,6 +44,20 @@ func (m *bashMrg) RemoveConnect(name string) error {
 	return nil
 }
 
+func (m *bashMrg) SetNewForwardServer(IP string, Proto string, Notice string, Ports []string) error {
+	_, err := m.client.SetNewForward(m.ctx, &core_grpc.SetNewForwardRequest{
+		IP:     IP,
+		Proto:  Proto,
+		Ports:  Ports,
+		Notice: Notice,
+	})
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func isValidAddr(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {

@@ -450,6 +450,7 @@ func (*CoreGrpcServer) SetNewForward(c context.Context, r *core_grpc.SetNewForwa
 	}
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
+
 func (*CoreGrpcServer) StopOnForwardServer(c context.Context, r *core_grpc.StopOnForwardServerRequest) (*core_grpc.BaseResponse, error) {
 	if CoreManager == nil {
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")

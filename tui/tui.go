@@ -128,6 +128,19 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
+				Name:        "SetForwardServers",
+				Description: "添加端口转发服务，用法: SetForwardServers <tcp/udp> <IP> <备注> <Ports...(使用|分隔)>",
+				Args:        []string{"udp", "tcp"},
+				Handler: func(args string) {
+					a := strings.Fields(args)
+					err := bash.SetNewForwardServer(a[1], a[0], a[2], strings.Split(a[3], "|"))
+					if err != nil {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
+					}
+				},
+			},
+
+			{
 				Name: "exit", Description: "退出", Handler: func(_ string) {
 					t.Exit()
 					cancel()
