@@ -238,17 +238,15 @@ func (info *Info) watchConn(conn *quic.Conn) {
 				info.SetStatus("Offline")
 				return
 			case <-ticker.C:
-				reqc := make(chan Msg, 1)
+				reqc := make(chan bool, 1)
 				errc := make(chan error, 1)
 				go func() {
-					req, err := info.ControlStreamRequest(Msg{
-						Type: "ping",
-					})
+					req, err := info.grpcClient.Test(context.Background(), nil)
 					if err != nil {
 						errc <- err
 						return
 					}
-					reqc <- req
+					reqc <- req.Success
 				}()
 
 				select {

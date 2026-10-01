@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"time"
 
 	"core/jetty_grpc"
 	"core/logger"
@@ -78,6 +79,8 @@ func (info *Info) EstablishControlClient() error {
 	grpcConn, err := grpc.NewClient("passthrough:///quic-control",
 		grpc.WithContextDialer(dialer),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithBlock(),
+		grpc.WithTimeout(5*time.Second),
 	)
 	if err != nil {
 		return err
@@ -87,6 +90,7 @@ func (info *Info) EstablishControlClient() error {
 	return nil
 }
 
+// ControlStreamSendMsg todo:将请求传输统一为grpc模式
 func (info *Info) ControlStreamSendMsg(msg Msg) error {
 	if info.Status == "Offline" {
 		return fmt.Errorf("status Error")
@@ -99,7 +103,7 @@ func (info *Info) ControlStreamSendMsg(msg Msg) error {
 	return nil
 }
 
-// ControlStreamRequest 向目标请求回复
+// ControlStreamRequest 向目标请求回复 todo:将请求传输统一为grpc模式
 func (info *Info) ControlStreamRequest(msg Msg) (req Msg, err error) {
 	if info.Status == "Offline" {
 		return Msg{}, errors.New("status Error")

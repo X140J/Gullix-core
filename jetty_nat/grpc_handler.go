@@ -45,7 +45,6 @@ func (j *jettyControlServer) SendCommand(c context.Context, r *jetty_grpc.Contro
 	return &jetty_grpc.ControlMsg{Type: msg.Type, Success: msg.Success, Message: msg.Message, Data: msg.Data}, nil
 }
 func (j *jettyControlServer) Test(context.Context, *jetty_grpc.BaseRespown) (*jetty_grpc.BaseRespown, error) {
-	logger.Sugar.Infof("jettyControlServer Test Ok! Request Addr: %s", j.info.Addr)
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }
 func (j *jettyControlServer) GetPeerInfo(context.Context, *jetty_grpc.Null) (*jetty_grpc.GetPeerInfoRespown, error) {
@@ -116,4 +115,15 @@ func (j *jettyControlServer) GetForwardServers(context.Context, *jetty_grpc.Null
 	}
 
 	return &jetty_grpc.GetForwardServersRespown{List: list}, nil
+}
+
+func (j *jettyControlServer) GetConnections(context.Context, *jetty_grpc.Null) (*jetty_grpc.GetConnectionsRespown, error) {
+	infoList := NatInfoMgr.GetAllConnectionsOrderByName()
+
+	var list []string
+	for _, v := range infoList {
+		list = append(list, v.GetName())
+	}
+
+	return &jetty_grpc.GetConnectionsRespown{List: list}, nil
 }

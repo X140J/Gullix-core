@@ -185,22 +185,12 @@ func jettyConnectionsMsg(msg Msg) Msg {
 }
 
 func (info *Info) GetConnectionsList() []string {
-	msg := Msg{
-		Type: "JettyConnectionsMsg",
-	}
-
-	request, err := info.ControlStreamRequest(msg)
-	if err != nil {
-		return nil
-	}
-	var list []string
-
-	err = json.Unmarshal(request.Data, &list)
+	list, err := info.grpcClient.GetConnections(context.Background(), nil)
 	if err != nil {
 		return nil
 	}
 
-	return list
+	return list.List
 }
 
 func JettyConnectRequestHandler(info *Info, msg Msg) Msg {

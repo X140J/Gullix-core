@@ -55,6 +55,8 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 
 				conn := &QuicStreamConn{Stream: s, Session: info.quic.Conn}
 				lis := NewSingleConnListener(conn)
+
+				//todo:进行密钥验证，确保不被欺骗
 				grpcServer := grpc.NewServer()
 				jetty_grpc.RegisterControlServiceServer(grpcServer, &jettyControlServer{
 					info: info,
