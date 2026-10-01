@@ -303,15 +303,13 @@ func (m *NatInfoManager) DeleteForwardServerByName(name ...string) error {
 }
 
 func (info *Info) GetForwardServers() ([]*ForwardServer, error) {
-	msg := Msg{Type: GetMyForwardServers}
-	req, err := info.ControlStreamRequest(msg)
+	req, err := info.grpcClient.GetForwardServers(nil, nil)
 	if err != nil {
 		return nil, err
 	}
 	var ForwardServers []*ForwardServer
-	err = json.Unmarshal(req.Data, &ForwardServers)
-	if err != nil {
-		return nil, err
+	for _, v := range req.List {
+		ForwardServers = append(ForwardServers, &ForwardServer{Name: v.Name, Notice: v.Notice, LAddr: v.LAddr, Proto: v.Proto})
 	}
 	return ForwardServers, nil
 }

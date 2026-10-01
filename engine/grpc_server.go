@@ -95,7 +95,6 @@ func RecoveryInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInf
 	defer func() {
 		if r := recover(); r != nil {
 			logger.Sugar.Errorf("gRPC 致命崩溃被拦截 [%s]: %v", info.FullMethod, r)
-			// 将崩溃转化为一个优雅的 gRPC 内部错误返回给前端，而不是直接断开 TCP 连接
 			err = status.Errorf(codes.Internal, "核心引擎内部处理崩溃: %v", r)
 		}
 	}()

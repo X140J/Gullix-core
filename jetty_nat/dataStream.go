@@ -53,7 +53,6 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 				info.quic.ControlStream = s
 				logger.Sugar.Infoln("[INFO] 成功接受 Control stream (gRPC模式):", s.StreamID())
 
-				// --- 这里是你原有的 Server 创建逻辑 ---
 				conn := &QuicStreamConn{Stream: s, Session: info.quic.Conn}
 				lis := NewSingleConnListener(conn)
 				grpcServer := grpc.NewServer()
@@ -87,10 +86,6 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 					}()
 				}
 			} else if header[0] == 0x02 {
-				// ==========================================
-				// 🔵 收到 0x02：这是 Data 数据流！
-				// ==========================================
-				// 读取接下来的 8 个字节作为 StreamID (uint64)
 				idBuf := make([]byte, 8)
 				_, err := io.ReadFull(s, idBuf)
 				if err != nil {
@@ -98,7 +93,6 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 					return
 				}
 
-				// 极速转换，0 内存分配！
 				id := binary.BigEndian.Uint64(idBuf)
 				logger.Sugar.Infof("接受数据流 User: %s ID: %v", info.Name, id)
 

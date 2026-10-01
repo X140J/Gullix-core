@@ -107,3 +107,13 @@ func (j *jettyControlServer) JettyConnectIncoming(c context.Context, r *jetty_gr
 	go sendPackage(addr)
 	return &jetty_grpc.JettyConnectIncomingRespown{Success: true}, nil
 }
+
+func (j *jettyControlServer) GetForwardServers(context.Context, *jetty_grpc.Null) (*jetty_grpc.GetForwardServersRespown, error) {
+	fs := NatInfoMgr.GetMyForwardServers()
+	var list []*jetty_grpc.ForwardServer
+	for _, v := range fs {
+		list = append(list, &jetty_grpc.ForwardServer{Name: v.Name, Notice: v.Notice, LAddr: v.LAddr, Proto: v.Proto})
+	}
+
+	return &jetty_grpc.GetForwardServersRespown{List: list}, nil
+}

@@ -19,13 +19,12 @@ package JettyNat
 
 import (
 	"context"
+	"core/auth"
+	"core/jetty_grpc"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
-
-	"core/auth"
-	"core/jetty_grpc"
 )
 
 // verifyRemoteIdentity 执行挑战-应答逻辑与白名单校验

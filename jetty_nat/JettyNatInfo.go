@@ -440,7 +440,6 @@ func (info *Info) SendOpenForwardByLAddrProto(LAddr string, Proto string, RAddr 
 	}
 
 	return true, nil
-
 }
 
 func (info *Info) Reconnect() error {
