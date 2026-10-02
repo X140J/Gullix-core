@@ -523,6 +523,12 @@ func (info *Info) StartTunMode() error {
 			logger.Sugar.Warnf("tunnel copy err: %s", err)
 		}
 	}()
+
 	logger.Sugar.Infof("已在 %s 开启 tun", clientIP)
+	err = tun.AddHost(clientIP, NatInfoMgr.Config.Tun.Gateway)
+	if err != nil {
+		return err
+	}
+
 	return nil
 }

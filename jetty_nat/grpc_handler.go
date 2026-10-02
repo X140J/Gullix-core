@@ -19,6 +19,7 @@ package JettyNat
 
 import (
 	"context"
+	"core/tun"
 	"core/tun/tunnel"
 	"encoding/hex"
 	"errors"
@@ -173,8 +174,16 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
 	}
 
+	_ = tun.AddHost(ip.String(), clientID)
+
 	go func() {
-		defer pool.Release(clientID)
+		defer func() {
+			pool.Release(clientID)
+			err := tun.RemoveHost(clientID)
+			if err != nil {
+				logger.Sugar.Warnf("RemoveHost err: %s", err)
+			}
+		}()
 		if err := tunnel.Pipe(context.Background(), dev, stream); err != nil {
 			logger.Sugar.Warnf("tun copy err: %s", err)
 		}

@@ -4,8 +4,8 @@ package tun
 
 import (
 	"bufio"
+	"core/logger"
 	"fmt"
-	"log"
 	"os"
 	"strings"
 )
@@ -32,7 +32,7 @@ func AddHost(ip string, hostname string) error {
 		return fmt.Errorf("写入 hosts 失败: %v", err)
 	}
 
-	log.Printf("[INFO] 已添加 DNS 解析: %s -> %s", hostname, ip)
+	logger.Sugar.Infof("[INFO] 已添加 DNS 解析: %s -> %s", hostname, ip)
 	return nil
 }
 
@@ -49,7 +49,7 @@ func RemoveHost(hostname string) error {
 	for scanner.Scan() {
 		line := scanner.Text()
 		if strings.Contains(line, hostname) && strings.Contains(line, gullixMarker) {
-			log.Printf("[INFO] 已移除 DNS 解析: %s", hostname)
+			logger.Sugar.Infof("[INFO] 已移除 DNS 解析: %s", hostname)
 			continue
 		}
 		newLines = append(newLines, line)

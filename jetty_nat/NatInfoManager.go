@@ -180,6 +180,7 @@ func DirectConnect(ctx context.Context, targetAddr net.Addr) (*quic.Conn, error)
 		NatInfoMgr.Config.QuicConfig,
 	)
 	if err != nil {
+		logger.Sugar.Warnf("连接 %s 失败: %s", targetAddr, err)
 		return nil, err
 	}
 
@@ -333,6 +334,7 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 		return info, err
 	}
 
+	// todo: 将唯一认证方式改为公钥
 	err = info.checkInfo()
 	if err != nil {
 		return info, err

@@ -115,6 +115,22 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
+				Name:        "JettyConnect",
+				Description: "从已连接的节点连接其已连接的节点，用法: JettyConnect <Name> <Name>",
+				Args:        connection.infosNameToStrings(),
+				Handler: func(args string) {
+					s := strings.Fields(args)
+					if len(s) < 2 {
+						return
+					}
+					err := bash.JettyConnect(s[0], s[1])
+					if err != nil {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
+					}
+				},
+			},
+
+			{
 				Name:        "RemoveConnect",
 				Description: "主动断开并删除连接，用法: RemoveConnect <name>",
 				Args:        connection.infosNameToStrings(),
@@ -236,6 +252,8 @@ func MashStatusPanel(s coreStatus) string {
 	} else {
 		status = tui.Styled(tui.Color(0xFF4500), "Dead")
 	}
+
+	// todo: 添加 B/s | KB/s | MB/s 的阅读优化
 	return fmt.Sprintf(
 		"Core Status: %s\nTotal:\n  Connections: %v\n  ForwardServers: %v\nCurrentSpeed:\n  UP: %v\n  DOWN:%v\n",
 		status, s.connectNum, s.forwardNum, s.speed.Up, s.speed.Down)
