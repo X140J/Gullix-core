@@ -25,7 +25,7 @@ import (
 
 // IPPool 管理虚拟局域网的 IP 地址分配
 type IPPool struct {
-	mu sync.Mutex // 读写锁，保证并发安全
+	mu sync.Mutex
 
 	subnet     *net.IPNet        // 子网范围，例如 192.168.90.0/24
 	gateway    net.IP            // 网关 IP，通常是服务端的 IP (如 192.168.90.1)
@@ -37,10 +37,23 @@ type IPPool struct {
 // NewIPPool 初始化一个 IP 池
 // cidr: "192.168.90.0/24", gateway: "192.168.90.1"
 func NewIPPool(cidr string, gatewayStr string) (*IPPool, error) {
-	gateway := net.ParseIP(gatewayStr)
-	ip, ipNet, err := net.ParseCIDR(cidr)
+	_, ipNet, err := net.ParseCIDR(cidr)
 	if err != nil {
 		return nil, err
+	}
+	gateway := net.ParseIP(gatewayStr).To4()
+	if gateway == nil {
+		return nil, fmt.Errorf("网关地址不是合法的 IPv4")
+	}
+	if !ipNet.Contains(gateway) {
+		return nil, fmt.Errorf("网关 %s 不在子网 %s 内", gatewayStr, cidr)
+	}
+	if ipNet.IP.To4() == nil {
+		return nil, fmt.Errorf("目前只支持 IPv4 子网")
+	}
+	ones, bits := ipNet.Mask.Size()
+	if bits-ones > 20 { // /20 以上就拒绝
+		return nil, fmt.Errorf("子网过大（%s），建议使用 /20 以内的子网", cidr)
 	}
 
 	pool := &IPPool{
@@ -51,18 +64,27 @@ func NewIPPool(cidr string, gatewayStr string) (*IPPool, error) {
 		ipToClient: make(map[string]string),
 	}
 
-	// 提前把 /24 网段里的所有可用 IP 放进池子里 (跳过网络号.0 和 广播号.255)
-	for i := ip.Mask(ipNet.Mask); ipNet.Contains(i); incIP(i) {
-		// 跳过网络号本身、广播地址、以及网关地址
-		if i[len(i)-1] == 0 || i[len(i)-1] == 255 || i.Equal(gateway) {
-			continue
-		}
-		// 必须拷贝一份 IP，因为 incIP 会修改底层数组
-		dupIP := make(net.IP, len(i))
-		copy(dupIP, i)
-		pool.freeIPs = append(pool.freeIPs, dupIP)
+	networkIP := ipNet.IP.To4()
+	broadcast := make(net.IP, len(networkIP))
+	copy(broadcast, networkIP)
+	for i := range broadcast {
+		broadcast[i] |= ^ipNet.Mask[i]
 	}
 
+	ip := make(net.IP, len(networkIP))
+	copy(ip, networkIP)
+
+	for ; ipNet.Contains(ip); incIP(ip) {
+		if !ipNet.Contains(ip) {
+			break
+		}
+		if ip.Equal(networkIP) || ip.Equal(broadcast) || ip.Equal(gateway) {
+			continue
+		}
+		dup := make(net.IP, len(ip))
+		copy(dup, ip)
+		pool.freeIPs = append(pool.freeIPs, dup)
+	}
 	return pool, nil
 }
 

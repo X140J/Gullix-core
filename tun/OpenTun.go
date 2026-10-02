@@ -1,4 +1,4 @@
-//go:build !windows && !Linux
+//go:build !windows && !linux
 
 package tun
 
