@@ -69,6 +69,10 @@ message GetForwardServersRespown {
 
 message Null {}
 
+message DateStreamRespown {
+  uint64 Id = 1;
+}
+
 service ControlService {
   rpc SendCommand(ControlMsg) returns (ControlMsg);
   rpc Test(BaseRespown) returns (BaseRespown);
@@ -78,7 +82,8 @@ service ControlService {
   rpc JettyConnectIncoming(JettyConnectIncomingRequest) returns (JettyConnectIncomingRespown);
   rpc GetConnections(Null) returns (GetConnectionsRespown);
   rpc GetForwardServers(Null) returns (GetForwardServersRespown);
+  rpc DoTunMode(BaseRespown) returns (BaseRespown);
+  rpc StartTunMode(DateStreamRespown) returns (BaseRespown);
 
-  // 替代你原本的持久化 Control Stream (双向异步狂奔)
   rpc TunnelStream(stream ControlMsg) returns (stream ControlMsg);
 }

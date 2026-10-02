@@ -36,6 +36,7 @@ Addr        = scpu.top:5504
 On          = false
 ForwardPath = ./config/forward
 
+; Tun 模式注意开启管理员模式和放行防火墙
 [TunConfig]
 On          = false
 AutoForward = false

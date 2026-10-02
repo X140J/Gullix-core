@@ -721,6 +721,50 @@ func (*Null) Descriptor() ([]byte, []int) {
 	return file_jetty_grpc_proto_rawDescGZIP(), []int{12}
 }
 
+type DateStreamRespown struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            uint64                 `protobuf:"varint,1,opt,name=Id,proto3" json:"Id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DateStreamRespown) Reset() {
+	*x = DateStreamRespown{}
+	mi := &file_jetty_grpc_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DateStreamRespown) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DateStreamRespown) ProtoMessage() {}
+
+func (x *DateStreamRespown) ProtoReflect() protoreflect.Message {
+	mi := &file_jetty_grpc_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DateStreamRespown.ProtoReflect.Descriptor instead.
+func (*DateStreamRespown) Descriptor() ([]byte, []int) {
+	return file_jetty_grpc_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DateStreamRespown) GetId() uint64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
 var File_jetty_grpc_proto protoreflect.FileDescriptor
 
 const file_jetty_grpc_proto_rawDesc = "" +
@@ -774,7 +818,9 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\x05Proto\x18\x04 \x01(\tR\x05Proto\"G\n" +
 	"\x18GetForwardServersRespown\x12+\n" +
 	"\x04list\x18\x01 \x03(\v2\x17.JettyNat.ForwardServerR\x04list\"\x06\n" +
-	"\x04Null2\x95\x05\n" +
+	"\x04Null\"#\n" +
+	"\x11DateStreamRespown\x12\x0e\n" +
+	"\x02Id\x18\x01 \x01(\x04R\x02Id2\x94\x06\n" +
 	"\x0eControlService\x129\n" +
 	"\vSendCommand\x12\x14.JettyNat.ControlMsg\x1a\x14.JettyNat.ControlMsg\x124\n" +
 	"\x04Test\x12\x15.JettyNat.BaseRespown\x1a\x15.JettyNat.BaseRespown\x12;\n" +
@@ -783,7 +829,9 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\x0eToJettyConnect\x12\x1f.JettyNat.ToJettyConnectRequest\x1a\x1f.JettyNat.ToJettyConnectRespown\x12d\n" +
 	"\x14JettyConnectIncoming\x12%.JettyNat.JettyConnectIncomingRequest\x1a%.JettyNat.JettyConnectIncomingRespown\x12A\n" +
 	"\x0eGetConnections\x12\x0e.JettyNat.Null\x1a\x1f.JettyNat.GetConnectionsRespown\x12G\n" +
-	"\x11GetForwardServers\x12\x0e.JettyNat.Null\x1a\".JettyNat.GetForwardServersRespown\x12>\n" +
+	"\x11GetForwardServers\x12\x0e.JettyNat.Null\x1a\".JettyNat.GetForwardServersRespown\x129\n" +
+	"\tDoTunMode\x12\x15.JettyNat.BaseRespown\x1a\x15.JettyNat.BaseRespown\x12B\n" +
+	"\fStartTunMode\x12\x1b.JettyNat.DateStreamRespown\x1a\x15.JettyNat.BaseRespown\x12>\n" +
 	"\fTunnelStream\x12\x14.JettyNat.ControlMsg\x1a\x14.JettyNat.ControlMsg(\x010\x01B\x19Z\x17./jetty_grpc;jetty_grpcb\x06proto3"
 
 var (
@@ -798,7 +846,7 @@ func file_jetty_grpc_proto_rawDescGZIP() []byte {
 	return file_jetty_grpc_proto_rawDescData
 }
 
-var file_jetty_grpc_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_jetty_grpc_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_jetty_grpc_proto_goTypes = []any{
 	(*ControlMsg)(nil),                  // 0: JettyNat.ControlMsg
 	(*BaseRespown)(nil),                 // 1: JettyNat.BaseRespown
@@ -813,6 +861,7 @@ var file_jetty_grpc_proto_goTypes = []any{
 	(*ForwardServer)(nil),               // 10: JettyNat.ForwardServer
 	(*GetForwardServersRespown)(nil),    // 11: JettyNat.GetForwardServersRespown
 	(*Null)(nil),                        // 12: JettyNat.Null
+	(*DateStreamRespown)(nil),           // 13: JettyNat.DateStreamRespown
 }
 var file_jetty_grpc_proto_depIdxs = []int32{
 	10, // 0: JettyNat.GetForwardServersRespown.list:type_name -> JettyNat.ForwardServer
@@ -824,18 +873,22 @@ var file_jetty_grpc_proto_depIdxs = []int32{
 	7,  // 6: JettyNat.ControlService.JettyConnectIncoming:input_type -> JettyNat.JettyConnectIncomingRequest
 	12, // 7: JettyNat.ControlService.GetConnections:input_type -> JettyNat.Null
 	12, // 8: JettyNat.ControlService.GetForwardServers:input_type -> JettyNat.Null
-	0,  // 9: JettyNat.ControlService.TunnelStream:input_type -> JettyNat.ControlMsg
-	0,  // 10: JettyNat.ControlService.SendCommand:output_type -> JettyNat.ControlMsg
-	1,  // 11: JettyNat.ControlService.Test:output_type -> JettyNat.BaseRespown
-	2,  // 12: JettyNat.ControlService.GetPeerInfo:output_type -> JettyNat.GetPeerInfoRespown
-	4,  // 13: JettyNat.ControlService.AuthChallenge:output_type -> JettyNat.AuthChallengeRespown
-	6,  // 14: JettyNat.ControlService.ToJettyConnect:output_type -> JettyNat.ToJettyConnectRespown
-	8,  // 15: JettyNat.ControlService.JettyConnectIncoming:output_type -> JettyNat.JettyConnectIncomingRespown
-	9,  // 16: JettyNat.ControlService.GetConnections:output_type -> JettyNat.GetConnectionsRespown
-	11, // 17: JettyNat.ControlService.GetForwardServers:output_type -> JettyNat.GetForwardServersRespown
-	0,  // 18: JettyNat.ControlService.TunnelStream:output_type -> JettyNat.ControlMsg
-	10, // [10:19] is the sub-list for method output_type
-	1,  // [1:10] is the sub-list for method input_type
+	1,  // 9: JettyNat.ControlService.DoTunMode:input_type -> JettyNat.BaseRespown
+	13, // 10: JettyNat.ControlService.StartTunMode:input_type -> JettyNat.DateStreamRespown
+	0,  // 11: JettyNat.ControlService.TunnelStream:input_type -> JettyNat.ControlMsg
+	0,  // 12: JettyNat.ControlService.SendCommand:output_type -> JettyNat.ControlMsg
+	1,  // 13: JettyNat.ControlService.Test:output_type -> JettyNat.BaseRespown
+	2,  // 14: JettyNat.ControlService.GetPeerInfo:output_type -> JettyNat.GetPeerInfoRespown
+	4,  // 15: JettyNat.ControlService.AuthChallenge:output_type -> JettyNat.AuthChallengeRespown
+	6,  // 16: JettyNat.ControlService.ToJettyConnect:output_type -> JettyNat.ToJettyConnectRespown
+	8,  // 17: JettyNat.ControlService.JettyConnectIncoming:output_type -> JettyNat.JettyConnectIncomingRespown
+	9,  // 18: JettyNat.ControlService.GetConnections:output_type -> JettyNat.GetConnectionsRespown
+	11, // 19: JettyNat.ControlService.GetForwardServers:output_type -> JettyNat.GetForwardServersRespown
+	1,  // 20: JettyNat.ControlService.DoTunMode:output_type -> JettyNat.BaseRespown
+	1,  // 21: JettyNat.ControlService.StartTunMode:output_type -> JettyNat.BaseRespown
+	0,  // 22: JettyNat.ControlService.TunnelStream:output_type -> JettyNat.ControlMsg
+	12, // [12:23] is the sub-list for method output_type
+	1,  // [1:12] is the sub-list for method input_type
 	1,  // [1:1] is the sub-list for extension type_name
 	1,  // [1:1] is the sub-list for extension extendee
 	0,  // [0:1] is the sub-list for field type_name
@@ -852,7 +905,7 @@ func file_jetty_grpc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_jetty_grpc_proto_rawDesc), len(file_jetty_grpc_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

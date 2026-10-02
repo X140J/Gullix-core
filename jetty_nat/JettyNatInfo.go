@@ -20,12 +20,13 @@ package JettyNat
 import (
 	"context"
 	"core/core_grpc"
+	"core/jetty_grpc"
 	"core/logger"
+	"core/tun"
+	"core/tun/tunnel"
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"core/jetty_grpc"
 
 	"net"
 	"sync"
@@ -473,5 +474,55 @@ func (info *Info) Reconnect() error {
 			return err
 		}
 	}
+	return nil
+}
+
+func (info *Info) StartTunMode() error {
+	resp, err := info.grpcClient.DoTunMode(context.Background(),
+		&jetty_grpc.BaseRespown{Success: NatInfoMgr.Config.Tun.On})
+	if err != nil {
+		return err
+	}
+	if !resp.Success {
+		return errors.New("未同时开启 tun 模式")
+	}
+	if info.Mod != 0 {
+		return nil
+	}
+
+	cidr := NatInfoMgr.Config.Tun.IPPool
+
+	stream, u, err := info.OpenDataStream()
+	if err != nil {
+		return err
+	}
+
+	ipResp, err := info.grpcClient.StartTunMode(context.Background(),
+		&jetty_grpc.DateStreamRespown{Id: u})
+	if err != nil {
+		return err
+	}
+	if !ipResp.Success {
+		return fmt.Errorf("服务端拒绝: %s", ipResp.Message)
+	}
+
+	clientIP := ipResp.Message
+	if clientIP == "" {
+		return fmt.Errorf("服务端未返回虚拟 IP")
+	}
+	logger.Sugar.Infof("从服务端获得虚拟 IP: %s", clientIP)
+
+	dev, err := tun.OpenTun(context.Background(), info.Name, clientIP, cidr)
+	if err != nil {
+		return fmt.Errorf("创建 TUN 失败: %w", err)
+	}
+
+	go func() {
+		defer dev.Close()
+		if err := tunnel.Pipe(context.Background(), dev, stream); err != nil {
+			logger.Sugar.Warnf("tunnel copy err: %s", err)
+		}
+	}()
+	logger.Sugar.Infof("已在 %s 开启 tun", clientIP)
 	return nil
 }

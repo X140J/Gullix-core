@@ -19,6 +19,7 @@ package JettyNat
 
 import (
 	"context"
+	"core/tun/tunnel"
 	"encoding/hex"
 	"errors"
 	"net"
@@ -126,4 +127,63 @@ func (j *jettyControlServer) GetConnections(context.Context, *jetty_grpc.Null) (
 	}
 
 	return &jetty_grpc.GetConnectionsRespown{List: list}, nil
+}
+
+func (j *jettyControlServer) DoTunMode(ctx context.Context, r *jetty_grpc.BaseRespown) (*jetty_grpc.BaseRespown, error) {
+	logger.Sugar.Infof("双方tun开关: %v %v", r.Success, NatInfoMgr.Config.Tun.On)
+
+	if !r.Success {
+		return &jetty_grpc.BaseRespown{Success: false}, nil
+	}
+	if !NatInfoMgr.Config.Tun.On {
+		return &jetty_grpc.BaseRespown{Success: false}, nil
+	}
+
+	return &jetty_grpc.BaseRespown{Success: true}, nil
+}
+
+func (j *jettyControlServer) StartTunMode(ctx context.Context,
+	r *jetty_grpc.DateStreamRespown) (*jetty_grpc.BaseRespown, error) {
+
+	if !NatInfoMgr.Config.Tun.On {
+		return &jetty_grpc.BaseRespown{Success: false, Message: "服务端未开启 tun"}, nil
+	}
+
+	info := j.info
+	pool := NatInfoMgr.TunIPPool
+	clientID := info.Name
+
+	ip, err := pool.Acquire(clientID)
+	if err != nil {
+		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
+	}
+
+	stream, err := j.info.GetDataStream(r.Id)
+	if err != nil {
+		pool.Release(clientID)
+		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
+	}
+
+	cidr := NatInfoMgr.Config.Tun.IPPool
+	gateway := NatInfoMgr.Config.Tun.Gateway
+
+	dev, err := getOrCreateServerTun(gateway, cidr)
+	if err != nil {
+		pool.Release(clientID)
+		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
+	}
+
+	go func() {
+		defer pool.Release(clientID)
+		if err := tunnel.Pipe(context.Background(), dev, stream); err != nil {
+			logger.Sugar.Warnf("tun copy err: %s", err)
+		}
+	}()
+
+	logger.Sugar.Infof("客户端 %s 已分配虚拟 IP: %s", clientID, ip)
+
+	return &jetty_grpc.BaseRespown{
+		Success: true,
+		Message: ip.String(),
+	}, nil
 }

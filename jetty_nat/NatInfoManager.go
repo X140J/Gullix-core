@@ -240,7 +240,10 @@ func (m *NatInfoManager) GetAllOnlineConnectionsOrderByName() []*Info {
 func (m *NatInfoManager) CloseAllConnection() {
 	infos := m.GetAllConnections()
 	for _, v := range infos {
-		v.Close()
+		err := v.Close()
+		if err != nil {
+			logger.Sugar.Warnf("CloseErr: %s", err)
+		}
 	}
 	return
 }
@@ -248,7 +251,10 @@ func (m *NatInfoManager) CloseAllConnection() {
 func (m *NatInfoManager) CloseByName(name string) {
 	info, ok := m.GetByName(name)
 	if ok {
-		info.Close()
+		err := info.Close()
+		if err != nil {
+			logger.Sugar.Warnf("CloseErr: %s", err)
+		}
 	}
 }
 
@@ -264,7 +270,11 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 			}
 
 			if conn != nil {
-				conn.CloseWithError(400, err.Error())
+				err := conn.CloseWithError(400, err.Error())
+				if err != nil {
+					logger.Sugar.Warnf("CloseErr: %s", err)
+					return
+				}
 			}
 			return
 		}
@@ -275,7 +285,6 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	remoteID := remoteAddr.String()
 	ip, err := m.TunIPPool.Acquire(remoteID)
 	if err != nil {
-		// 之前这里忽略了错误，导致 ip 为 nil 时后续 tunAddr.String() 会 panic
 		return nil, fmt.Errorf("分配虚拟 IP 失败: %w", err)
 	}
 
@@ -332,6 +341,15 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	info.SetStatus("Online")
 	logger.Sugar.Infoln("peer connected:", info.Name)
 	go info.watchConn(conn)
+
+	go func() {
+		time.Sleep(2 * time.Second)
+		err := info.StartTunMode()
+		if err != nil {
+			logger.Sugar.Warnf("开启tun 失败:%s", err)
+		}
+		//todo:开启tun模式
+	}()
 
 	go func() {
 		his := ExtractToHistory(info)

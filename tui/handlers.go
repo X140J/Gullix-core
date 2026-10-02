@@ -53,6 +53,14 @@ func (m *bashMrg) GetInfoConnections(name string) ([]string, error) {
 	return infoConnections.List, nil
 }
 
+func (m *bashMrg) JettyConnect(form string, to string) error {
+	_, err := m.client.JettyConnect(m.ctx, &core_grpc.JettyConnectRequest{From: form, Target: to})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
 func (m *bashMrg) SetNewForwardServer(IP string, Proto string, Notice string, Ports []string) error {
 	_, err := m.client.SetNewForward(m.ctx, &core_grpc.SetNewForwardRequest{
 		IP:     IP,

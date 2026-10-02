@@ -36,7 +36,7 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 	for {
 		stream, err := info.quic.Conn.AcceptStream(context.Background())
 		if err != nil {
-			logger.Sugar.Error("QUIC 接受流失败:", err)
+			logger.Sugar.Warnf("QUIC 接受流失败: %s", err)
 			return
 		}
 
@@ -166,7 +166,7 @@ func (q *QuicConnection) NewDataStreamID() uint64 {
 	return atomic.AddUint64(&q.DataStreamID, 1)
 }
 
-// GetDataStream 保持不变
+// GetDataStream 取得对应data stream
 func (info *Info) GetDataStream(id uint64) (*quic.Stream, error) {
 	info.mu.Lock()
 
