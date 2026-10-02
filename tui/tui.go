@@ -128,15 +128,36 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
+				Name:        "GetPeerConnections",
+				Description: "获取对方已连接列表，用法: GetPeerConnections <name>",
+				Args:        connection.infosNameToStrings(),
+				Handler: func(args string) {
+					s, err := bash.GetInfoConnections(args)
+					if err != nil {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("失败: %v", err))
+						return
+					}
+
+					t.AddMessage(tui.RoleSystem, fmt.Sprintf("%v", s))
+				},
+			},
+
+			{
 				Name:        "SetForwardServers",
 				Description: "添加端口转发服务，用法: SetForwardServers <tcp/udp> <IP> <备注> <Ports...(使用|分隔)>",
 				Args:        []string{"udp", "tcp"},
 				Handler: func(args string) {
 					a := strings.Fields(args)
+					if len(a) < 4 {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("错误用法, 用法: SetForwardServers <tcp/udp> <IP> <备注> <Ports...(使用|分隔)>"))
+						return
+					}
 					err := bash.SetNewForwardServer(a[1], a[0], a[2], strings.Split(a[3], "|"))
 					if err != nil {
 						t.AddMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
+						return
 					}
+					t.AddMessage(tui.RoleSystem, "添加成功")
 				},
 			},
 

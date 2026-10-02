@@ -44,6 +44,15 @@ func (m *bashMrg) RemoveConnect(name string) error {
 	return nil
 }
 
+func (m *bashMrg) GetInfoConnections(name string) ([]string, error) {
+	infoConnections, err := m.client.GetInfoConnections(m.ctx, &core_grpc.GetInfoByNameRequest{Name: name})
+	if err != nil {
+		return nil, err
+	}
+
+	return infoConnections.List, nil
+}
+
 func (m *bashMrg) SetNewForwardServer(IP string, Proto string, Notice string, Ports []string) error {
 	_, err := m.client.SetNewForward(m.ctx, &core_grpc.SetNewForwardRequest{
 		IP:     IP,
