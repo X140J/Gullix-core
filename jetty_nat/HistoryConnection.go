@@ -19,6 +19,7 @@ package JettyNat
 
 import (
 	"bufio"
+	"core/logger"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -29,8 +30,8 @@ import (
 
 const Historypath = "./tmp/jetty_nat_history.jsonl"
 
-// JettyNatHistory 用于映射到数据库表或序列化为 JSON 的结构体
-type JettyNatHistory struct {
+// NatHistory 用于映射到数据库表或序列化为 JSON 的结构体
+type NatHistory struct {
 	RecordID      uint      `gorm:"primaryKey"`  // 数据库的主键（如果是 SQL）
 	StructType    string    `json:"struct_type"` // 结构体名称，例如 "JettyNatInfo"
 	NodeID        string    `json:"node_id"`     // 对应 info.ID
@@ -48,12 +49,12 @@ type JettyNatHistory struct {
 var fileMu sync.Mutex
 
 // ExtractToHistory 负责将运行时状态转换为存储状态
-func ExtractToHistory(info *Info) JettyNatHistory {
+func ExtractToHistory(info *Info) NatHistory {
 	// 加锁以确保读取时的并发安全（因为原始结构体里有 sync.Mutex）
 	info.mu.Lock()
 	defer info.mu.Unlock()
 
-	history := JettyNatHistory{
+	history := NatHistory{
 		StructType:    "JettyNatInfo", // 记录结构体的名称
 		NodeID:        info.Name,
 		Status:        info.Status,
@@ -81,7 +82,7 @@ func ExtractToHistory(info *Info) JettyNatHistory {
 }
 
 // SaveHistoryToTmpJSON 将单条历史记录追加到 /tmp 下的 JSONL 文件中
-func (history JettyNatHistory) SaveHistoryToTmpJSON() error {
+func (history NatHistory) SaveHistoryToTmpJSON() error {
 	// 1. 将结构体序列化为 JSON 字节
 	jsonData, err := json.Marshal(history)
 	if err != nil {
@@ -107,7 +108,12 @@ func (history JettyNatHistory) SaveHistoryToTmpJSON() error {
 	if err != nil {
 		return fmt.Errorf("打开/创建历史记录文件失败: %v", err)
 	}
-	defer file.Close()
+	defer func(file *os.File) {
+		err := file.Close()
+		if err != nil {
+			logger.Sugar.Warnf("文件关闭错误: %s", err)
+		}
+	}(file)
 
 	// 6. 写入数据
 	if _, err := file.Write(jsonData); err != nil {
@@ -118,13 +124,20 @@ func (history JettyNatHistory) SaveHistoryToTmpJSON() error {
 }
 
 // ReadHistoryConnectionFromJSONL 逐行读取并解析 JSONL 文件
-func ReadHistoryConnectionFromJSONL(filePath string) ([]JettyNatHistory, error) {
+func ReadHistoryConnectionFromJSONL(filePath string) ([]NatHistory, error) {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return nil, fmt.Errorf("无法打开文件: %v", err)
 	}
-	defer file.Close()
-	var histories []JettyNatHistory
+
+	defer func(file *os.File) {
+		err := file.Close()
+		if err != nil {
+			logger.Sugar.Warnf("文件关闭错误: %s", err)
+		}
+	}(file)
+
+	var histories []NatHistory
 	scanner := bufio.NewScanner(file)
 	// 默认单行上限仅 64KB，超长行会静默截断后续内容，这里放宽到 1MB
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -135,7 +148,7 @@ func ReadHistoryConnectionFromJSONL(filePath string) ([]JettyNatHistory, error) 
 		if len(lineData) == 0 {
 			continue
 		}
-		var record JettyNatHistory
+		var record NatHistory
 		err := json.Unmarshal(lineData, &record)
 		if err != nil {
 			fmt.Printf("警告: 无法解析第 %d 行的数据: %v\n", lineNum, err)

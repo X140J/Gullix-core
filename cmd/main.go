@@ -7,6 +7,7 @@ import (
 	"sync"
 )
 
+// todo: 加入GUI
 func main() {
 	logger.InitLogger("logs/tui.log", false)
 	var wg sync.WaitGroup

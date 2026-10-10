@@ -13,7 +13,7 @@ import (
 var CoreManager *JettyNat.NatInfoManager
 
 // HandlerFunc 定义了每个指令的标准处理函数签名
-type HandlerFunc func(payload []byte) EngineResponse
+type HandlerFunc func(payload []byte) Response
 
 var (
 	router   = make(map[string]HandlerFunc) // 指令路由表
@@ -35,15 +35,15 @@ func InitEngine(m *JettyNat.NatInfoManager) {
 }
 
 // Dispatch 接收外部传入的 JSON 字节流，查表并分发执行 (供 HTTP API 或外部系统调用)
-func Dispatch(reqJSON []byte, r *http.Request) EngineResponse {
+func Dispatch(reqJSON []byte, r *http.Request) Response {
 	if CoreManager == nil {
-		return EngineResponse{Success: false, Message: "核心引擎未启动"}
+		return Response{Success: false, Message: "核心引擎未启动"}
 	}
 
-	var req EngineRequest
+	var req Request
 	if err := json.Unmarshal(reqJSON, &req); err != nil {
 		logger.Sugar.Infof("非法的指令格式 Action:%s,data:%s", req.Action, req.Payload)
-		return EngineResponse{Success: false, Message: "非法的指令格式"}
+		return Response{Success: false, Message: "非法的指令格式"}
 	}
 
 	routerMu.RLock()
@@ -51,7 +51,7 @@ func Dispatch(reqJSON []byte, r *http.Request) EngineResponse {
 	routerMu.RUnlock()
 
 	if !exists {
-		return EngineResponse{Success: false, Message: fmt.Sprintf("未知的操作指令: %s", req.Action)}
+		return Response{Success: false, Message: fmt.Sprintf("未知的操作指令: %s", req.Action)}
 	}
 
 	return handler(req.Payload)

@@ -21,128 +21,128 @@ import (
 // mountCoreHandlers 集中挂载所有与 NatInfoManager 相关的操作
 func mountCoreHandlers() {
 	// 状态查询类
-	Register("GetAllConnections", func(payload []byte) EngineResponse {
+	Register("GetAllConnections", func(payload []byte) Response {
 		list := CoreManager.GetAllConnectionsOrderByName()
 		var listTDO []*core_grpc.InfoDTO
 		for _, v := range list {
 			listTDO = append(listTDO, v.ToDTO())
 		}
-		return EngineResponse{Success: true, Data: map[string]any{
+		return Response{Success: true, Data: map[string]any{
 			"list":  listTDO,
 			"total": len(listTDO),
 		}}
 	})
-	Register("GetMyForwardServers", func(payload []byte) EngineResponse {
+	Register("GetMyForwardServers", func(payload []byte) Response {
 		list := CoreManager.GetMyForwardServers()
 		var listTDO []JettyNat.ForwardServer
 		for _, v := range list {
 			listTDO = append(listTDO, *v)
 		}
 
-		return EngineResponse{Success: true, Data: map[string]any{
+		return Response{Success: true, Data: map[string]any{
 			"list":  listTDO,
 			"total": len(listTDO),
 		}}
 	})
-	Register("GetOnForwardServers", func(payload []byte) EngineResponse {
+	Register("GetOnForwardServers", func(payload []byte) Response {
 		list := CoreManager.GetAllOnForWardServers()
 		var listDTO []*core_grpc.ForwardDTO
 		for _, v := range list {
 			listDTO = append(listDTO, v.ToDTO())
 		}
 
-		return EngineResponse{
+		return Response{
 			Success: true,
 			Data: map[string]any{
 				"list": listDTO,
 			},
 		}
 	})
-	Register("GetInfoByName", func(payload []byte) EngineResponse {
+	Register("GetInfoByName", func(payload []byte) Response {
 		var args struct {
 			Name string `json:"name"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数解析失败"}
+			return Response{Success: false, Message: "参数解析失败"}
 		}
 
 		info, ok := CoreManager.GetByName(args.Name)
 		if !ok {
-			return EngineResponse{
+			return Response{
 				Success: false,
 				Message: "unknown target",
 			}
 		}
-		return EngineResponse{
+		return Response{
 			Success: true,
 			Data: map[string]any{
 				"info": info.ToDTO(),
 			},
 		}
 	})
-	Register("GetInfoConnections", func(payload []byte) EngineResponse {
+	Register("GetInfoConnections", func(payload []byte) Response {
 		var args struct {
 			Name string `json:"name"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数解析失败"}
+			return Response{Success: false, Message: "参数解析失败"}
 		}
 		info, ok := CoreManager.GetByName(args.Name)
 		if !ok {
-			return EngineResponse{Success: false, Message: "用户不存在"}
+			return Response{Success: false, Message: "用户不存在"}
 		}
 		list := info.GetConnectionsList()
-		return EngineResponse{
+		return Response{
 			Success: true,
 			Data: map[string]any{
 				"list": list,
 			},
 		}
 	})
-	Register("GetInfoForwards", func(payload []byte) EngineResponse {
+	Register("GetInfoForwards", func(payload []byte) Response {
 		var args struct {
 			Name string `json:"name"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数解析失败"}
+			return Response{Success: false, Message: "参数解析失败"}
 		}
 		info, ok := CoreManager.GetByName(args.Name)
 		if !ok {
-			return EngineResponse{Success: false, Message: "用户不存在"}
+			return Response{Success: false, Message: "用户不存在"}
 		}
 		list, err := info.GetForwardServers()
 		if err != nil {
-			return EngineResponse{Success: false, Message: err.Error()}
+			return Response{Success: false, Message: err.Error()}
 		}
 		var listTDO []JettyNat.ForwardServer
 		for _, v := range list {
 			listTDO = append(listTDO, *v)
 		}
-		return EngineResponse{
+		return Response{
 			Success: true,
 			Data: map[string]any{
 				"list": listTDO,
 			},
 		}
 	})
-	Register("GetInfoOnForwards", func(payload []byte) EngineResponse {
+	Register("GetInfoOnForwards", func(payload []byte) Response {
 		var args struct {
 			Name string `json:"name"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数解析失败"}
+			return Response{Success: false, Message: "参数解析失败"}
 		}
 		info, ok := CoreManager.GetByName(args.Name)
 		if !ok {
-			return EngineResponse{Success: false, Message: "用户不存在"}
+			return Response{Success: false, Message: "用户不存在"}
 		}
 		list := info.GetOnForwardServer()
-		return EngineResponse{Success: true, Data: map[string]any{
+		return Response{Success: true, Data: map[string]any{
 			"list":  list,
 			"total": len(list),
 		}}
 	})
-	Register("GetSystemStats", func(payload []byte) EngineResponse {
+	Register("GetSystemStats", func(payload []byte) Response {
 		connCount := len(CoreManager.GetAllConnections())
 		forwardCount := len(CoreManager.GetAllOnForWardServers())
 
@@ -150,17 +150,17 @@ func mountCoreHandlers() {
 			"connectNum": connCount,
 			"forwardNum": forwardCount,
 		}
-		return EngineResponse{Success: true, Data: stats}
+		return Response{Success: true, Data: stats}
 	})
-	Register("GetCoreConfig", func(payload []byte) EngineResponse {
+	Register("GetCoreConfig", func(payload []byte) Response {
 		cfg := CoreManager.GetConfig().DTO()
-		return EngineResponse{
+		return Response{
 			Success: true,
 			Data:    cfg,
 		}
 	})
 	// 操作控制类
-	Register("SetNewForward", func(payload []byte) EngineResponse {
+	Register("SetNewForward", func(payload []byte) Response {
 		var args struct {
 			IP     string   `json:"ip"`
 			Proto  string   `json:"proto"`
@@ -168,137 +168,137 @@ func mountCoreHandlers() {
 			Ports  []string `json:"ports"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数解析失败"}
+			return Response{Success: false, Message: "参数解析失败"}
 		}
 		if err := CoreManager.SetNewForward(args.IP, args.Proto, args.Notice, args.Ports...); err != nil {
-			return EngineResponse{Success: false, Message: err.Error()}
+			return Response{Success: false, Message: err.Error()}
 		}
-		return EngineResponse{Success: true, Message: "转发注册成功"}
+		return Response{Success: true, Message: "转发注册成功"}
 	})
-	Register("StopOnForwardServer", func(payload []byte) EngineResponse {
+	Register("StopOnForwardServer", func(payload []byte) Response {
 		var args struct {
 			TargetName string `json:"target_name"`
 			Name       string `json:"name"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数解析失败"}
+			return Response{Success: false, Message: "参数解析失败"}
 		}
 		info, ok := CoreManager.GetByName(args.TargetName)
 		if !ok {
-			return EngineResponse{Success: false, Message: "对象不存在"}
+			return Response{Success: false, Message: "对象不存在"}
 		}
 		f, ok := info.GetForward(args.Name)
 		if !ok {
-			return EngineResponse{Success: false, Message: "转发服务不存在"}
+			return Response{Success: false, Message: "转发服务不存在"}
 		}
 		f.Stop()
-		return EngineResponse{Success: true, Message: "转发已停止"}
+		return Response{Success: true, Message: "转发已停止"}
 	})
-	Register("DeleteForward", func(payload []byte) EngineResponse {
+	Register("DeleteForward", func(payload []byte) Response {
 		var args struct {
 			Name []string `json:"name"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数错误"}
+			return Response{Success: false, Message: "参数错误"}
 		}
 		err := CoreManager.DeleteForwardServerByName(args.Name...)
 		if err != nil {
-			return EngineResponse{Success: false, Message: "出现错误：" + err.Error()}
+			return Response{Success: false, Message: "出现错误：" + err.Error()}
 		}
-		return EngineResponse{Success: true, Message: "删除成功"}
+		return Response{Success: true, Message: "删除成功"}
 	})
-	Register("DirectConnect", func(payload []byte) EngineResponse {
+	Register("DirectConnect", func(payload []byte) Response {
 		var args struct {
 			Addr string `json:"addr"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数错误"}
+			return Response{Success: false, Message: "参数错误"}
 		}
 
 		addr, err := net.ResolveUDPAddr("udp", args.Addr)
 		if err != nil {
-			return EngineResponse{Success: false, Message: fmt.Sprintf("Error:%v", err)}
+			return Response{Success: false, Message: fmt.Sprintf("Error:%v", err)}
 		}
 
 		err = CoreManager.DirectConnect(addr)
 		if err != nil {
-			return EngineResponse{Success: false, Message: fmt.Sprintf("Error:%v", err)}
+			return Response{Success: false, Message: fmt.Sprintf("Error:%v", err)}
 		}
 
-		return EngineResponse{
+		return Response{
 			Success: true,
 			Message: "连接成功",
 		}
 	})
-	Register("JettyConnect", func(payload []byte) EngineResponse {
+	Register("JettyConnect", func(payload []byte) Response {
 		var args struct {
 			From string `json:"from"`
 			To   string `json:"to"`
 		}
 		if err := json.Unmarshal(payload, &args); err != nil {
-			return EngineResponse{Success: false, Message: "参数错误"}
+			return Response{Success: false, Message: "参数错误"}
 		}
 
 		err := CoreManager.JettyConnect(args.From, args.To)
 		if err != nil {
-			return EngineResponse{Success: false, Message: err.Error()}
+			return Response{Success: false, Message: err.Error()}
 		}
-		return EngineResponse{
+		return Response{
 			Success: true,
 		}
 	})
-	Register("CloseConnectionByName", func(payload []byte) EngineResponse {
+	Register("CloseConnectionByName", func(payload []byte) Response {
 		var args struct {
 			Name string `json:"name"`
 		}
 		err := json.Unmarshal(payload, &args)
 		if err != nil {
-			return EngineResponse{Success: false, Message: err.Error()}
+			return Response{Success: false, Message: err.Error()}
 		}
 		CoreManager.CloseByName(args.Name)
-		return EngineResponse{Success: true, Message: "连接已断开"}
+		return Response{Success: true, Message: "连接已断开"}
 	})
-	Register("ReconnectByName", func(payload []byte) EngineResponse {
+	Register("ReconnectByName", func(payload []byte) Response {
 		var args struct {
 			Name string `json:"name"`
 		}
 		err := json.Unmarshal(payload, &args)
 		if err != nil {
-			return EngineResponse{Success: false, Message: err.Error()}
+			return Response{Success: false, Message: err.Error()}
 		}
 		info, ok := CoreManager.GetByName(args.Name)
 		if !ok {
-			return EngineResponse{Success: false, Message: "未找到对象"}
+			return Response{Success: false, Message: "未找到对象"}
 		}
 		err = info.Reconnect()
 		if err != nil {
-			return EngineResponse{Success: false, Message: err.Error()}
+			return Response{Success: false, Message: err.Error()}
 		}
-		return EngineResponse{Success: true, Message: "已重新连接"}
+		return Response{Success: true, Message: "已重新连接"}
 	})
-	Register("RemoveByName", func(payload []byte) EngineResponse {
+	Register("RemoveByName", func(payload []byte) Response {
 		var args struct {
 			Name string `json:"name"`
 		}
 		err := json.Unmarshal(payload, &args)
 		if err != nil {
-			return EngineResponse{Success: false, Message: err.Error()}
+			return Response{Success: false, Message: err.Error()}
 		}
 		info, ok := CoreManager.GetByName(args.Name)
 		if !ok {
-			return EngineResponse{Success: false, Message: "未找到目标"}
+			return Response{Success: false, Message: "未找到目标"}
 		}
 		info.Remove()
-		return EngineResponse{Success: true}
+		return Response{Success: true}
 	})
 
 	//config类
-	Register("FlushConfig", func(payload []byte) EngineResponse {
+	Register("FlushConfig", func(payload []byte) Response {
 		err := CoreManager.FlushConfig()
 		if err != nil {
-			return EngineResponse{Success: false, Message: err.Error()}
+			return Response{Success: false, Message: err.Error()}
 		}
-		return EngineResponse{Success: true}
+		return Response{Success: true}
 	})
 	//Register("UpdateConfig", func(payload []byte) EngineResponse {
 	//	var currentDTO *core_grpc.AppConfigDTO
@@ -316,7 +316,7 @@ func mountCoreHandlers() {
 	//})
 
 	//停止核心
-	Register("RestartEngine", func(payload []byte) EngineResponse {
+	Register("RestartEngine", func(payload []byte) Response {
 		// 这里执行你原本封装在 core 里的重启逻辑
 		// 注意不要在 HTTP 协程里直接 os.Exit()
 		go func() {
@@ -329,9 +329,9 @@ func mountCoreHandlers() {
 				return
 			}
 		}()
-		return EngineResponse{Success: true, Message: "核心即将重启"}
+		return Response{Success: true, Message: "核心即将重启"}
 	})
-	Register("CloseCore", func(payload []byte) EngineResponse {
+	Register("CloseCore", func(payload []byte) Response {
 		go func() {
 			logger.Sugar.Info("Core Stopped, 正在清理底层资源...")
 			JettyNat.NatInfoMgr.CloseAllConnection()
@@ -340,7 +340,7 @@ func mountCoreHandlers() {
 			}
 			os.Exit(0)
 		}()
-		return EngineResponse{Success: true, Message: "一秒后核心将关闭"}
+		return Response{Success: true, Message: "一秒后核心将关闭"}
 	})
 }
 

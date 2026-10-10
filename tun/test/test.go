@@ -134,7 +134,7 @@ func runServer(ctx context.Context) error {
 
 	// 8. 双向搬运，直到任一端断开
 	if err := tunnel.Pipe(ctx, dev, data); err != nil {
-		return fmt.Errorf("Pipe 退出: %w", err)
+		return fmt.Errorf("pipe 退出: %w", err)
 	}
 	log.Printf("隧道已关闭")
 	return nil
@@ -192,7 +192,7 @@ func runClient(ctx context.Context) error {
 
 	// 5. 双向搬运
 	if err := tunnel.Pipe(ctx, dev, data); err != nil {
-		return fmt.Errorf("Pipe 退出: %w", err)
+		return fmt.Errorf("pipe 退出: %w", err)
 	}
 	log.Printf("隧道已关闭")
 	return nil
