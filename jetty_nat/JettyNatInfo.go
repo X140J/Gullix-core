@@ -477,6 +477,7 @@ func (info *Info) Reconnect() error {
 	return nil
 }
 
+// StartTunMode todo:多人组网
 func (info *Info) StartTunMode() error {
 	resp, err := info.grpcClient.DoTunMode(context.Background(),
 		&jetty_grpc.BaseRespown{Success: NatInfoMgr.Config.Tun.On})
@@ -525,7 +526,7 @@ func (info *Info) StartTunMode() error {
 	}()
 
 	logger.Sugar.Infof("已在 %s 开启 tun", clientIP)
-	err = tun.AddHost(clientIP, NatInfoMgr.Config.Tun.Gateway)
+	err = tun.AddHost(NatInfoMgr.Config.Tun.Gateway, info.Name)
 	if err != nil {
 		return err
 	}

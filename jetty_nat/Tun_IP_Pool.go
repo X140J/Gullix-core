@@ -151,8 +151,8 @@ func getOrCreateServerTun(gateway, cidr string) (tun.Device, error) {
 	serverTunOnce.Do(func() {
 		serverTun, serverTunErr = tun.OpenTun(
 			context.Background(),
-			"jetty-server", // 服务端 TUN 名
-			gateway,        // ★ 用 gateway，不是分配出去的 IP
+			"jetty-server",
+			gateway,
 			cidr,
 		)
 	})

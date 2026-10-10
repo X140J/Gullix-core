@@ -345,15 +345,6 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	go info.watchConn(conn)
 
 	go func() {
-		time.Sleep(2 * time.Second)
-		err := info.StartTunMode()
-		if err != nil {
-			logger.Sugar.Warnf("开启tun 失败:%s", err)
-		}
-		//todo:开启tun模式
-	}()
-
-	go func() {
 		his := ExtractToHistory(info)
 		// 必须使用局部变量：写入命名返回值 err 会与调用方产生数据竞争
 		if err := his.SaveHistoryToTmpJSON(); err != nil {

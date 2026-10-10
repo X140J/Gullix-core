@@ -624,3 +624,15 @@ func (*CoreGrpcServer) GetViewInfo(context.Context, *core_grpc.NullRequest) (*co
 		ConnectionNum: int32(len(CoreManager.GetAllConnections())),
 	}, nil
 }
+
+func (s *CoreGrpcServer) StartTunMode(ctx context.Context, m *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
+	info, ok := CoreManager.GetByName(m.Name)
+	if !ok {
+		return &core_grpc.BaseResponse{Success: false, Message: "未知目标"}, errors.New("未知目标")
+	}
+	err := info.StartTunMode()
+	if err != nil {
+		return &core_grpc.BaseResponse{Success: false, Message: err.Error()}, err
+	}
+	return &core_grpc.BaseResponse{Success: true}, nil
+}

@@ -75,6 +75,15 @@ func (m *bashMrg) SetNewForwardServer(IP string, Proto string, Notice string, Po
 	return nil
 }
 
+func (m *bashMrg) StartTun(name string) error {
+	_, err := m.client.StartTunMode(m.ctx, &core_grpc.GetInfoByNameRequest{Name: name})
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func isValidAddr(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {

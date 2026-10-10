@@ -1,12 +1,7 @@
 syntax = "proto3";
 package JettyNat;
 
-// 指定生成的 Go 代码的存放路径和包名
 option go_package = "./core_grpc/core_grpc;core_grpc";
-
-// ==========================================
-// 1. 数据结构体定义 (DTOs)
-// ==========================================
 
 message InfoDTO {
   string Name = 1;
@@ -187,6 +182,7 @@ service CoreEngine {
   rpc ReconnectInfoByName(GetInfoByNameRequest) returns (BaseResponse);
   rpc RestartEngine (GetAllConnectionsRequest) returns (BaseResponse); // 可以复用空请求
   rpc CloseCore (GetAllConnectionsRequest) returns (BaseResponse);
+  rpc StartTunMode (GetInfoByNameRequest) returns (BaseResponse);
 
   // 订阅类
   rpc SubscribeConnect (SubscribeConnectRequest) returns (stream InfoConnected);

@@ -123,10 +123,12 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 					if len(s) < 2 {
 						return
 					}
-					err := bash.JettyConnect(s[0], s[1])
-					if err != nil {
-						t.AddMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
-					}
+					go func() {
+						err := bash.JettyConnect(s[0], s[1])
+						if err != nil {
+							t.AddMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
+						}
+					}()
 				},
 			},
 
@@ -174,6 +176,24 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 						return
 					}
 					t.AddMessage(tui.RoleSystem, "添加成功")
+				},
+			},
+
+			{
+				Name:        "StartTun",
+				Description: "和一位用户开启组网",
+				Args:        connection.infosNameToStrings(),
+				Handler: func(args string) {
+					a := strings.Fields(args)
+					if len(a) < 2 {
+						return
+					}
+					go func() {
+						err := bash.StartTun(a[1])
+						if err != nil {
+							t.AddMessage(tui.RoleSystem, fmt.Sprintf("组网失败: %s", err))
+						}
+					}()
 				},
 			},
 
