@@ -284,20 +284,15 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	remoteAddr := conn.RemoteAddr()
 
 	remoteID := remoteAddr.String()
-	ip, err := m.TunIPPool.Acquire(remoteID)
-	if err != nil {
-		return nil, fmt.Errorf("分配虚拟 IP 失败: %w", err)
-	}
 
 	m.mu.Lock()
 	info, ok := m.jetty[remoteID]
 	if !ok {
 		info = &Info{
-			Name:    remoteID,
-			Addr:    remoteAddr,
-			master:  master,
-			Mod:     mod,
-			tunAddr: ip,
+			Name:   remoteID,
+			Addr:   remoteAddr,
+			master: master,
+			Mod:    mod,
 		}
 		m.jetty[remoteID] = info
 	}

@@ -174,22 +174,37 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
 	}
 
-	_ = tun.AddHost(ip.String(), clientID)
+	err = tun.AddHost(ip.String(), clientID)
+	if err != nil {
+		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, err
+	}
 
+	ctx2, cancel := context.WithCancel(NatInfoMgr.Ctx)
 	go func() {
-		defer func() {
-			pool.Release(clientID)
-			err := tun.RemoveHost(clientID)
-			if err != nil {
-				logger.Sugar.Warnf("RemoveHost err: %s", err)
-			}
-		}()
-		if err := tunnel.Pipe(context.Background(), dev, stream); err != nil {
+		if err := tunnel.Pipe(ctx2, dev, stream); err != nil {
+			cancel()
 			logger.Sugar.Warnf("tun copy err: %s", err)
+		}
+	}()
+	go func() {
+		<-ctx2.Done()
+		_ = dev.Close()
+		pool.Release(clientID)
+		err := tun.RemoveHost(clientID)
+		if err != nil {
+			logger.Sugar.Warnf("RemoveHost err: %s", err)
 		}
 	}()
 
 	logger.Sugar.Infof("客户端 %s 已分配虚拟 IP: %s", clientID, ip)
+
+	info.SetTun(Tun{
+		tunAddr: ip.String(),
+		dev:     &dev,
+		stream:  stream,
+		ctx:     ctx2,
+		cancel:  cancel,
+	})
 
 	return &jetty_grpc.BaseRespown{
 		Success: true,

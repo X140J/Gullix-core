@@ -324,7 +324,7 @@ func (info *Info) AutoStartForwards() error {
 		return nil
 	}
 
-	ip := info.tunAddr.String()
+	ip := info.tun.tunAddr
 	var batchList []BatchForwardItem
 
 	for _, v := range fs {

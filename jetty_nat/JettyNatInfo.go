@@ -36,20 +36,24 @@ import (
 )
 
 type Info struct {
-	Status      string
-	Mod         int
-	Name        string
-	PublicKey   string
-	master      *Info
-	Addr        net.Addr
-	tunAddr     net.IP
+	Status    string
+	Mod       int
+	Name      string
+	PublicKey string
+
+	master *Info
+
+	quic QuicConnection
+	Addr net.Addr
+
+	tun         Tun
 	grpcClient  jetty_grpc.ControlServiceClient
 	connectTime time.Time
 	activeTime  time.Duration
-	quic        QuicConnection
+	Forwards    map[string]*Forward
+
 	mu          sync.Mutex
 	reconnectMu sync.Mutex
-	Forwards    map[string]*Forward
 }
 
 type ForwardInfo struct {
@@ -65,6 +69,14 @@ type QuicConnection struct {
 	WaitStream    map[uint64]chan *quic.Stream
 	DataStreamID  uint64
 	Cancel        context.CancelCauseFunc
+}
+
+type Tun struct {
+	tunAddr string
+	dev     *tun.Device
+	stream  *quic.Stream
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 const (
@@ -103,10 +115,7 @@ func (info *Info) ToDTO() *core_grpc.InfoDTO {
 		addrStr = info.Addr.String()
 	}
 
-	tunAddrStr := ""
-	if info.tunAddr != nil {
-		tunAddrStr = info.tunAddr.String()
-	}
+	tunAddrStr := info.tun.tunAddr
 
 	// 3. 返回纯净的结构体
 	return &core_grpc.InfoDTO{
@@ -478,7 +487,7 @@ func (info *Info) Reconnect() error {
 }
 
 // StartTunMode todo:多人组网
-func (info *Info) StartTunMode() error {
+func (info *Info) StartTunMode(ctx context.Context) error {
 	resp, err := info.grpcClient.DoTunMode(context.Background(),
 		&jetty_grpc.BaseRespown{Success: NatInfoMgr.Config.Tun.On})
 	if err != nil {
@@ -498,38 +507,63 @@ func (info *Info) StartTunMode() error {
 		return err
 	}
 
-	ipResp, err := info.grpcClient.StartTunMode(context.Background(),
+	ctx2, cancel := context.WithCancel(ctx)
+
+	ipResp, err := info.grpcClient.StartTunMode(ctx2,
 		&jetty_grpc.DateStreamRespown{Id: u})
 	if err != nil {
+		cancel()
 		return err
 	}
 	if !ipResp.Success {
+		cancel()
 		return fmt.Errorf("服务端拒绝: %s", ipResp.Message)
 	}
 
 	clientIP := ipResp.Message
 	if clientIP == "" {
+		cancel()
 		return fmt.Errorf("服务端未返回虚拟 IP")
 	}
 	logger.Sugar.Infof("从服务端获得虚拟 IP: %s", clientIP)
 
-	dev, err := tun.OpenTun(context.Background(), info.Name, clientIP, cidr)
+	dev, err := tun.OpenTun(ctx2, info.Name, clientIP, cidr)
 	if err != nil {
+		cancel()
 		return fmt.Errorf("创建 TUN 失败: %w", err)
 	}
-
-	go func() {
-		defer dev.Close()
-		if err := tunnel.Pipe(context.Background(), dev, stream); err != nil {
-			logger.Sugar.Warnf("tunnel copy err: %s", err)
-		}
-	}()
-
 	logger.Sugar.Infof("已在 %s 开启 tun", clientIP)
 	err = tun.AddHost(NatInfoMgr.Config.Tun.Gateway, info.Name)
 	if err != nil {
+		cancel()
 		return err
 	}
 
+	go func() {
+		if err := tunnel.Pipe(ctx2, dev, stream); err != nil {
+			logger.Sugar.Warnf("tunnel copy err: %s", err)
+		}
+		cancel()
+	}()
+	go func() {
+		<-ctx2.Done()
+		_ = dev.Close()
+		_ = tun.RemoveHost(info.Name)
+	}()
+
+	info.SetTun(Tun{
+		tunAddr: clientIP,
+		dev:     &dev,
+		stream:  stream,
+		ctx:     ctx2,
+		cancel:  cancel,
+	})
+
 	return nil
+}
+
+func (info *Info) SetTun(tun2 Tun) {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	info.tun = tun2
 }
