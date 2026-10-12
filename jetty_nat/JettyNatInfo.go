@@ -496,9 +496,6 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 	if !resp.Success {
 		return errors.New("未同时开启 tun 模式")
 	}
-	if info.Mod != 0 {
-		return nil
-	}
 
 	cidr := NatInfoMgr.Config.Tun.IPPool
 
@@ -566,4 +563,8 @@ func (info *Info) SetTun(tun2 Tun) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 	info.tun = tun2
+}
+
+func (t *Tun) Close() {
+	t.cancel()
 }

@@ -184,16 +184,10 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 				Description: "和一位用户开启组网",
 				Args:        connection.infosNameToStrings(),
 				Handler: func(args string) {
-					a := strings.Fields(args)
-					if len(a) < 2 {
-						return
+					err := bash.StartTun(args)
+					if err != nil {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("组网失败: %s", err))
 					}
-					go func() {
-						err := bash.StartTun(a[1])
-						if err != nil {
-							t.AddMessage(tui.RoleSystem, fmt.Sprintf("组网失败: %s", err))
-						}
-					}()
 				},
 			},
 
