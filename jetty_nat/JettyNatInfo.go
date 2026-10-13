@@ -287,7 +287,7 @@ func (info *Info) watchConn(conn *quic.Conn) {
 		}
 	}()
 
-	logger.Sugar.Infoln("Conn closed:", conn.RemoteAddr())
+	logger.Sugar.Infof("与 %s 断开连接", info.Name)
 }
 
 func (info *Info) SetStatus(s string) {

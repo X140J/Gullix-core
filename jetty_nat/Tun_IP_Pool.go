@@ -147,10 +147,10 @@ var (
 	serverTunErr  error
 )
 
-func getOrCreateServerTun(gateway, cidr string) (tun.Device, error) {
+func getOrCreateServerTun(ctx context.Context, gateway, cidr string) (tun.Device, error) {
 	serverTunOnce.Do(func() {
 		serverTun, serverTunErr = tun.OpenTun(
-			context.Background(),
+			ctx,
 			"jetty-server",
 			gateway,
 			cidr,

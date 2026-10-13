@@ -72,7 +72,6 @@ func OpenTun(ctx context.Context, name string, virtualIP string, cidr string) (D
 		name: ifce.Name(),
 	}
 
-	// 优雅关闭
 	go func() {
 		<-ctx.Done()
 		logger.Sugar.Infof("正在关闭并销毁 TUN 设备 [%s]...\n", ifce.Name())

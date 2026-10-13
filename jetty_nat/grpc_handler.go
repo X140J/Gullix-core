@@ -168,27 +168,29 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	cidr := NatInfoMgr.Config.Tun.IPPool
 	gateway := NatInfoMgr.Config.Tun.Gateway
 
-	dev, err := getOrCreateServerTun(gateway, cidr)
+	ctx2, cancel2 := context.WithCancel(NatInfoMgr.Ctx)
+	dev, err := getOrCreateServerTun(ctx2, gateway, cidr)
 	if err != nil {
 		pool.Release(clientID)
+		cancel2()
 		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
 	}
 
 	err = tun.AddHost(ip.String(), clientID)
 	if err != nil {
+		cancel2()
 		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, err
 	}
 
-	ctx2, cancel := context.WithCancel(NatInfoMgr.Ctx)
+	ctx3, cancel3 := context.WithCancel(ctx2)
 	go func() {
-		if err := tunnel.Pipe(ctx2, dev, stream); err != nil {
-			cancel()
+		if err := tunnel.Pipe(ctx3, dev, stream); err != nil {
+			cancel3()
 			logger.Sugar.Warnf("tun copy err: %s", err)
 		}
 	}()
 	go func() {
-		<-ctx2.Done()
-		_ = dev.Close()
+		<-ctx3.Done()
 		pool.Release(clientID)
 		err := tun.RemoveHost(clientID)
 		if err != nil {
@@ -203,7 +205,7 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		dev:     &dev,
 		stream:  stream,
 		ctx:     ctx2,
-		cancel:  cancel,
+		cancel:  cancel2,
 	})
 
 	return &jetty_grpc.BaseRespown{
