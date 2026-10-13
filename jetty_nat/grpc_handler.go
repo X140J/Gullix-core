@@ -143,6 +143,7 @@ func (j *jettyControlServer) DoTunMode(ctx context.Context, r *jetty_grpc.BaseRe
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }
 
+// StartTunMode todo:自动找到可做的路由，防止路由冲突
 func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	r *jetty_grpc.DateStreamRespown) (*jetty_grpc.BaseRespown, error) {
 

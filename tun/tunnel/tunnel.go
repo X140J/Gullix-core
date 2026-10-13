@@ -22,10 +22,8 @@ func Pipe(ctx context.Context, dev tun.Device, stream io.ReadWriteCloser) error 
 		errCh = make(chan error, 2)
 	)
 
-	// 任一出错：关闭两端，打断对方阻塞中的 Read
 	cleanup := func() {
 		once.Do(func() {
-			_ = dev.Close()
 			_ = stream.Close()
 		})
 	}

@@ -74,6 +74,7 @@ func OpenTun(ctx context.Context, name string, virtualIP string, cidr string) (D
 
 	go func() {
 		<-ctx.Done()
+		_ = dev.Close()
 		logger.Sugar.Infof("正在关闭并销毁 TUN 设备 [%s]...\n", ifce.Name())
 		removeRoute(cidr, ifce.Name())
 		ifce.Close()
