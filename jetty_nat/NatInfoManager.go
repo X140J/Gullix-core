@@ -240,8 +240,13 @@ func (m *NatInfoManager) GetAllOnlineConnectionsOrderByName() []*Info {
 
 func (m *NatInfoManager) SetInfo(pubkey string, info *Info) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	old, ok := m.jetty[pubkey]
 	m.jetty[pubkey] = info
+	m.mu.Unlock()
+
+	if ok {
+		_ = old.Close()
+	}
 }
 
 func (m *NatInfoManager) CloseAllConnection() {

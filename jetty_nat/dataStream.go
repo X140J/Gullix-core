@@ -36,6 +36,10 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 	for {
 		stream, err := info.quic.Conn.AcceptStream(context.Background())
 		if err != nil {
+			if err == io.EOF {
+				logger.Sugar.Infof("QUIC 接受流已退出")
+				return
+			}
 			logger.Sugar.Warnf("QUIC 接受流失败: %s", err)
 			return
 		}

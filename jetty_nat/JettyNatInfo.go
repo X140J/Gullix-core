@@ -214,21 +214,17 @@ func (info *Info) Remove() error {
 		return errors.New("get jettyMgr filed")
 	}
 
-	// 必须持锁删除：m.jetty 同时被查询接口遍历，无锁 delete 会 fatal
 	m.mu.Lock()
-	delete(m.jetty, info.Addr.String())
+	delete(m.jetty, info.PublicKey)
 	m.mu.Unlock()
 	return nil
 }
 
 func (info *Info) Close() error {
-	if info.GetStatus() == "Offline" {
-		return fmt.Errorf("already offline")
-	}
-
 	err := info.quic.Conn.CloseWithError(0, "close")
 	if err != nil {
 		logger.Sugar.Error(err)
+		return err
 	}
 	return nil
 }
