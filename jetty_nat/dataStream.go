@@ -41,7 +41,6 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 		}
 
 		go func(s *quic.Stream) {
-			// 读取 1 个字节的协议头
 			header := make([]byte, 1)
 			_, err := io.ReadFull(s, header)
 			if err != nil {
@@ -56,7 +55,6 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 				conn := &QuicStreamConn{Stream: s, Session: info.quic.Conn}
 				lis := NewSingleConnListener(conn)
 
-				//todo:进行密钥验证，确保不被欺骗
 				grpcServer := grpc.NewServer()
 				jetty_grpc.RegisterControlServiceServer(grpcServer, &jettyControlServer{
 					info: info,

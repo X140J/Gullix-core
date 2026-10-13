@@ -30,7 +30,7 @@ func HandleQuicListener(ctx context.Context, ls *quic.Listener) {
 	logger.Sugar.Infof("Jetty 已开启监听 Addr: %s", ls.Addr().String())
 	go func() {
 		<-ctx.Done()
-		logger.Sugar.Info("收到核心停机信号，正在关闭底层的 QUIC 监听门卫...")
+		logger.Sugar.Info("正在关闭 QUIC 监听")
 		_ = ls.Close()
 	}()
 

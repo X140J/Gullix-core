@@ -238,6 +238,12 @@ func (m *NatInfoManager) GetAllOnlineConnectionsOrderByName() []*Info {
 	return JettyInfos
 }
 
+func (m *NatInfoManager) SetInfo(pubkey string, info *Info) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.jetty[pubkey] = info
+}
+
 func (m *NatInfoManager) CloseAllConnection() {
 	infos := m.GetAllConnections()
 	for _, v := range infos {
@@ -282,30 +288,22 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	}()
 
 	remoteAddr := conn.RemoteAddr()
-
 	remoteID := remoteAddr.String()
-
-	m.mu.Lock()
-	info, ok := m.jetty[remoteID]
-	if !ok {
-		info = &Info{
-			Name:   remoteID,
-			Addr:   remoteAddr,
-			master: master,
-			Mod:    mod,
-		}
-		m.jetty[remoteID] = info
+	info = &Info{
+		Name:        remoteID,
+		Addr:        remoteAddr,
+		master:      master,
+		Mod:         mod,
+		Status:      "Handshaking",
+		connectTime: time.Now(),
+		quic: QuicConnection{
+			Conn:       conn,
+			DataStream: make(map[uint64]*quic.Stream),
+			WaitStream: make(map[uint64]chan *quic.Stream),
+		},
 	}
 
-	info.Status = "Handshaking"
-	info.connectTime = time.Now()
-	info.quic = QuicConnection{
-		Conn:       conn,
-		DataStream: make(map[uint64]*quic.Stream),
-		WaitStream: make(map[uint64]chan *quic.Stream),
-	}
-	m.mu.Unlock()
-
+	//todo:这个注册方法存在重新连接后开启控制流失败的 issue
 	ch := make(chan error, 1)
 	err = info.startControlStream(ch)
 	if err != nil {
@@ -336,16 +334,18 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	}
 
 	info.SetStatus("Online")
-	logger.Sugar.Infoln("peer connected:", info.Name)
+
+	m.SetInfo(info.PublicKey, info)
+
+	logger.Sugar.Infoln("已接收连接:", info.Name)
 	go info.watchConn(conn)
+	SendNewConnectCh(info)
 
 	go func() {
 		his := ExtractToHistory(info)
-		// 必须使用局部变量：写入命名返回值 err 会与调用方产生数据竞争
 		if err := his.SaveHistoryToTmpJSON(); err != nil {
 			logger.Sugar.Error(err)
 		}
-		SendNewConnectCh(info)
 	}()
 
 	return info, nil

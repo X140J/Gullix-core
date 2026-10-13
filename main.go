@@ -34,8 +34,6 @@ func main() {
 		if r := recover(); r != nil {
 			logger.Sugar.Errorf("核心引擎发生致命崩溃 (Panic): %v", r)
 		}
-		// 管理器可能尚未创建（例如配置加载失败），必须先判空再使用，
-		// 否则这里会二次 panic 掩盖真正的启动错误
 		if m := JettyNat.GetManager(); m != nil {
 			m.Cancel()
 		}
