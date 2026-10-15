@@ -267,8 +267,38 @@ func MashStatusPanel(s coreStatus) string {
 		status = tui.Styled(tui.Color(0xFF4500), "Dead")
 	}
 
-	// todo: 添加 B/s | KB/s | MB/s 的阅读优化
 	return fmt.Sprintf(
-		"Core Status: %s\nTotal:\n  Connections: %v\n  ForwardServers: %v\nCurrentSpeed:\n  UP: %v\n  DOWN:%v\n",
-		status, s.connectNum, s.forwardNum, s.speed.Up, s.speed.Down)
+		"Core Status: %s\n"+
+			"Total:\n"+
+			"  Connections:    %v\n"+
+			"  ForwardServers: %v\n"+
+			"CurrentSpeed:\n"+
+			"  UP:   %s\n"+
+			"  DOWN: %s\n",
+		status,
+		s.connectNum,
+		s.forwardNum,
+		FormatBytesPerSec(s.speed.Up),
+		FormatBytesPerSec(s.speed.Down),
+	)
+}
+
+// FormatBytesPerSec 将字节/秒格式化为人类可读的字符串
+func FormatBytesPerSec(bps uint64) string {
+	const (
+		KB = 1024.0
+		MB = KB * 1024
+		GB = MB * 1024
+	)
+	b := float64(bps)
+	switch {
+	case b >= GB:
+		return fmt.Sprintf("%6.2f GB/s", b/GB)
+	case b >= MB:
+		return fmt.Sprintf("%6.2f MB/s", b/MB)
+	case b >= KB:
+		return fmt.Sprintf("%6.2f KB/s", b/KB)
+	default:
+		return fmt.Sprintf("%6.0f B/s", b)
+	}
 }

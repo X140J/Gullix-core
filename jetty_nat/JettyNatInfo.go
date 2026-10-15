@@ -526,11 +526,14 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 		return fmt.Errorf("创建 TUN 失败: %w", err)
 	}
 	logger.Sugar.Infof("已在 %s 开启 tun", clientIP)
-	err = tun.AddHost(NatInfoMgr.Config.Tun.Gateway, info.Name)
+	hostIP := NatInfoMgr.Config.Tun.Gateway
+	err = tun.AddHost(hostIP, info.Name)
 	if err != nil {
 		cancel()
 		return err
 	}
+	logger.Sugar.Infof("已添加解析 %s -> %s", info.Name, hostIP)
+	SendNewCoreMsgCh(CoreMsg{Level: 0, Msg: fmt.Sprintf("已添加解析 %s -> %s", info.Name, hostIP)})
 
 	go func() {
 		if err := tunnel.Pipe(ctx2, dev, stream); err != nil {

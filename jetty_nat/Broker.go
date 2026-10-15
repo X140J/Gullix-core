@@ -35,9 +35,11 @@ func NextID() uint64 {
 
 var StreamID uint64
 
-// ==========================================
-// 🚀 弹性无限缓冲订阅者 (核心缓冲引擎)
-// ==========================================
+type CoreMsg struct {
+	Level int32  `json:"level"`
+	Msg   string `json:"msg"`
+}
+
 type subscriber[T any] struct {
 	Out    chan T     // 暴露给外部消费者的只读通道
 	queue  []T        // 内部可以无限扩容的缓冲切片
@@ -57,25 +59,22 @@ func newSubscriber[T any]() *subscriber[T] {
 	return s
 }
 
-// 供 Broker 极速写入数据，绝不阻塞
 func (s *subscriber[T]) push(msg T) {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return
 	}
-	s.queue = append(s.queue, msg) // 切片自动弹性扩容
-	s.cond.Signal()                // 唤醒后台协程处理
+	s.queue = append(s.queue, msg)
+	s.cond.Signal()
 	s.mu.Unlock()
 }
 
-// 后台协程：负责将无限队列里的数据，平滑地泵入真实的 Channel
 func (s *subscriber[T]) run() {
 	defer close(s.Out)
 
 	for {
 		s.mu.Lock()
-		// 如果队列为空，且没有关闭，就挂起等待
 		for len(s.queue) == 0 && !s.closed {
 			s.cond.Wait()
 		}
@@ -85,16 +84,12 @@ func (s *subscriber[T]) run() {
 			return
 		}
 
-		// 弹出队列首个元素
 		msg := s.queue[0]
 		var zero T
-		s.queue[0] = zero // 清除引用，帮助 Go 的垃圾回收 (GC)
+		s.queue[0] = zero
 		s.queue = s.queue[1:]
 		s.mu.Unlock()
 
-		// 推送给外部消费者。
-		// 如果外部 UI 卡住了，这行代码会阻塞，但这只会暂停 run() 协程，
-		// 完全不会影响核心引擎调用 push() 继续往切片里堆积数据！
 		s.Out <- msg
 	}
 }
@@ -102,7 +97,7 @@ func (s *subscriber[T]) run() {
 // Broker 是一个泛型事件广播器
 type Broker[T any] struct {
 	mu          sync.RWMutex
-	subscribers map[chan T]*subscriber[T] // 映射关系改为 Channel -> 缓冲包装器
+	subscribers map[chan T]*subscriber[T]
 }
 
 // NewBroker 创建一个新的广播器
@@ -156,9 +151,14 @@ var (
 	NewForwardCh    = NewBroker[*Forward]()
 	NewDisForwardCh = NewBroker[*Forward]()
 	NewWarnCh       = NewBroker[error]()
+	NewCoreMsgCh    = NewBroker[CoreMsg]()
 	CurrentSpeedCh  = NewBroker[CurrentSpeed]()
 	ConfigReLoadCh  = NewBroker[*AppConfig]()
 )
+
+func SendNewCoreMsgCh(s CoreMsg) {
+	NewCoreMsgCh.Publish(s)
+}
 
 func SendNewConnectCh(info *Info) {
 	NewConnectCh.Publish(info)

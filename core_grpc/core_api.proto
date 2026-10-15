@@ -59,6 +59,11 @@ message BaseResponse {
   string Message = 2;
 }
 
+message CoreMsg {
+  int32 Level = 1;
+  string Message = 2;
+}
+
 message NullRequest {}
 
 message GetAllConnectionsRequest {}
@@ -188,4 +193,5 @@ service CoreEngine {
   rpc SubscribeConnect (SubscribeConnectRequest) returns (stream InfoConnected);
   rpc SubscribeForward (SubscribeConnectRequest) returns (stream NewForwardMsg);
   rpc SubscribeCurrentSpeed (SubscribeConnectRequest) returns (stream CurrentSpeedMsg);
+  rpc SubscribeCoreMsg (SubscribeConnectRequest) returns (stream CoreMsg);
 }

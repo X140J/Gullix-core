@@ -42,6 +42,7 @@ const (
 	CoreEngine_SubscribeConnect_FullMethodName      = "/JettyNat.CoreEngine/SubscribeConnect"
 	CoreEngine_SubscribeForward_FullMethodName      = "/JettyNat.CoreEngine/SubscribeForward"
 	CoreEngine_SubscribeCurrentSpeed_FullMethodName = "/JettyNat.CoreEngine/SubscribeCurrentSpeed"
+	CoreEngine_SubscribeCoreMsg_FullMethodName      = "/JettyNat.CoreEngine/SubscribeCoreMsg"
 )
 
 // CoreEngineClient is the client API for CoreEngine service.
@@ -75,6 +76,7 @@ type CoreEngineClient interface {
 	SubscribeConnect(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InfoConnected], error)
 	SubscribeForward(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NewForwardMsg], error)
 	SubscribeCurrentSpeed(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CurrentSpeedMsg], error)
+	SubscribeCoreMsg(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CoreMsg], error)
 }
 
 type coreEngineClient struct {
@@ -342,6 +344,25 @@ func (c *coreEngineClient) SubscribeCurrentSpeed(ctx context.Context, in *Subscr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type CoreEngine_SubscribeCurrentSpeedClient = grpc.ServerStreamingClient[CurrentSpeedMsg]
 
+func (c *coreEngineClient) SubscribeCoreMsg(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CoreMsg], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CoreEngine_ServiceDesc.Streams[3], CoreEngine_SubscribeCoreMsg_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SubscribeConnectRequest, CoreMsg]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CoreEngine_SubscribeCoreMsgClient = grpc.ServerStreamingClient[CoreMsg]
+
 // CoreEngineServer is the server API for CoreEngine service.
 // All implementations must embed UnimplementedCoreEngineServer
 // for forward compatibility.
@@ -373,6 +394,7 @@ type CoreEngineServer interface {
 	SubscribeConnect(*SubscribeConnectRequest, grpc.ServerStreamingServer[InfoConnected]) error
 	SubscribeForward(*SubscribeConnectRequest, grpc.ServerStreamingServer[NewForwardMsg]) error
 	SubscribeCurrentSpeed(*SubscribeConnectRequest, grpc.ServerStreamingServer[CurrentSpeedMsg]) error
+	SubscribeCoreMsg(*SubscribeConnectRequest, grpc.ServerStreamingServer[CoreMsg]) error
 	mustEmbedUnimplementedCoreEngineServer()
 }
 
@@ -451,6 +473,9 @@ func (UnimplementedCoreEngineServer) SubscribeForward(*SubscribeConnectRequest, 
 }
 func (UnimplementedCoreEngineServer) SubscribeCurrentSpeed(*SubscribeConnectRequest, grpc.ServerStreamingServer[CurrentSpeedMsg]) error {
 	return status.Error(codes.Unimplemented, "method SubscribeCurrentSpeed not implemented")
+}
+func (UnimplementedCoreEngineServer) SubscribeCoreMsg(*SubscribeConnectRequest, grpc.ServerStreamingServer[CoreMsg]) error {
+	return status.Error(codes.Unimplemented, "method SubscribeCoreMsg not implemented")
 }
 func (UnimplementedCoreEngineServer) mustEmbedUnimplementedCoreEngineServer() {}
 func (UnimplementedCoreEngineServer) testEmbeddedByValue()                    {}
@@ -866,6 +891,17 @@ func _CoreEngine_SubscribeCurrentSpeed_Handler(srv interface{}, stream grpc.Serv
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type CoreEngine_SubscribeCurrentSpeedServer = grpc.ServerStreamingServer[CurrentSpeedMsg]
 
+func _CoreEngine_SubscribeCoreMsg_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(SubscribeConnectRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CoreEngineServer).SubscribeCoreMsg(m, &grpc.GenericServerStream[SubscribeConnectRequest, CoreMsg]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CoreEngine_SubscribeCoreMsgServer = grpc.ServerStreamingServer[CoreMsg]
+
 // CoreEngine_ServiceDesc is the grpc.ServiceDesc for CoreEngine service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -968,6 +1004,11 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "SubscribeCurrentSpeed",
 			Handler:       _CoreEngine_SubscribeCurrentSpeed_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "SubscribeCoreMsg",
+			Handler:       _CoreEngine_SubscribeCoreMsg_Handler,
 			ServerStreams: true,
 		},
 	},

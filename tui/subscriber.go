@@ -33,6 +33,7 @@ type subscriber struct {
 	NewDisconnectCh chan *core_grpc.InfoDTO
 	NewForwardCh    chan *core_grpc.ForwardDTO
 	NewDisForwardCh chan *core_grpc.ForwardDTO
+	NewCoreMsgCh    chan *core_grpc.CoreMsg
 	coreStatusCh    chan coreStatus
 }
 
@@ -42,18 +43,21 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 		NewDisconnectCh chan *core_grpc.InfoDTO
 		NewForwardCh    chan *core_grpc.ForwardDTO
 		NewDisForwardCh chan *core_grpc.ForwardDTO
+		NewCoreMsgCh    chan *core_grpc.CoreMsg
 		coreStatusCh    chan coreStatus
 	)
 	NewConnectCh = make(chan *core_grpc.InfoDTO, 64)
 	NewDisconnectCh = make(chan *core_grpc.InfoDTO, 64)
 	NewForwardCh = make(chan *core_grpc.ForwardDTO, 64)
 	NewDisForwardCh = make(chan *core_grpc.ForwardDTO, 64)
+	NewCoreMsgCh = make(chan *core_grpc.CoreMsg, 64)
 	coreStatusCh = make(chan coreStatus, 64)
 	sub := &subscriber{
 		NewConnectCh:    NewConnectCh,
 		NewDisconnectCh: NewDisconnectCh,
 		NewForwardCh:    NewForwardCh,
 		NewDisForwardCh: NewDisForwardCh,
+		NewCoreMsgCh:    NewCoreMsgCh,
 		coreStatusCh:    coreStatusCh,
 	}
 
@@ -72,6 +76,26 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 		logger.Sugar.Warnf("grpc订阅连接错误信息: %s", err)
 		return nil
 	}
+	coreMsgStream, err := client.SubscribeCoreMsg(ctx, nil)
+	if err != nil {
+		logger.Sugar.Warnf("grpc订阅连接错误信息: %s", err)
+		return nil
+	}
+
+	go func() {
+		for {
+			recv, err := coreMsgStream.Recv()
+			if err == io.EOF {
+				logger.Sugar.Warnf("grpc订阅连接已关闭")
+				return
+			}
+			if err != nil {
+				logger.Sugar.Warnf("grpc订阅连接错误信息: %s", err)
+				return
+			}
+			NewCoreMsgCh <- recv
+		}
+	}()
 
 	go func() {
 		for {
@@ -138,7 +162,6 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 
 	wg.Go(func() {
 		<-ctx.Done()
-		//todo:清理stream
 		logger.Sugar.Infoln("消息订阅已退出")
 	})
 
@@ -188,6 +211,13 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 				}
 				n.alive = true
 				refs(MashStatusPanel(n))
+			case n, ok := <-sub.NewCoreMsgCh:
+				if !ok {
+					return
+				}
+				msgCh <- tuiMessage{tui.RoleSystem, fmt.Sprintf("核心信息:%s", n.Message)}
+				ref()
+
 			}
 		}
 	})

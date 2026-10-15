@@ -618,6 +618,26 @@ func (*CoreGrpcServer) SubscribeCurrentSpeed(c *core_grpc.SubscribeConnectReques
 	}
 }
 
+func (*CoreGrpcServer) SubscribeCoreMsg(r *core_grpc.SubscribeConnectRequest, stream grpc.ServerStreamingServer[core_grpc.CoreMsg]) error {
+	ch := JettyNat.NewCoreMsgCh.Subscribe()
+	defer JettyNat.NewCoreMsgCh.Unsubscribe(ch)
+
+	for {
+		select {
+		case v := <-ch:
+			err := stream.Send(&core_grpc.CoreMsg{
+				Level:   v.Level,
+				Message: v.Msg,
+			})
+			if err != nil {
+				return err
+			}
+		case <-stream.Context().Done():
+			return nil
+		}
+	}
+}
+
 func (*CoreGrpcServer) GetViewInfo(context.Context, *core_grpc.NullRequest) (*core_grpc.GetViewInfoResponse, error) {
 	return &core_grpc.GetViewInfoResponse{
 		OnForwardNum:  int32(len(CoreManager.GetAllOnForWardServers())),

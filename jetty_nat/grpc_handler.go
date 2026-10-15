@@ -23,6 +23,7 @@ import (
 	"core/tun/tunnel"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net"
 	"time"
 
@@ -46,9 +47,11 @@ func (j *jettyControlServer) SendCommand(c context.Context, r *jetty_grpc.Contro
 
 	return &jetty_grpc.ControlMsg{Type: msg.Type, Success: msg.Success, Message: msg.Message, Data: msg.Data}, nil
 }
+
 func (j *jettyControlServer) Test(context.Context, *jetty_grpc.BaseRespown) (*jetty_grpc.BaseRespown, error) {
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }
+
 func (j *jettyControlServer) GetPeerInfo(context.Context, *jetty_grpc.Null) (*jetty_grpc.GetPeerInfoRespown, error) {
 	masterName := ""
 	j.info.mu.Lock()
@@ -63,6 +66,7 @@ func (j *jettyControlServer) GetPeerInfo(context.Context, *jetty_grpc.Null) (*je
 		PublicKey:  NatInfoMgr.Config.Key.PublicKey,
 	}, nil
 }
+
 func (j *jettyControlServer) AuthChallenge(c context.Context, r *jetty_grpc.AuthChallengeRequest) (*jetty_grpc.AuthChallengeRespown, error) {
 	challengeBytes, err := hex.DecodeString(r.Code)
 	if err != nil {
@@ -79,6 +83,7 @@ func (j *jettyControlServer) AuthChallenge(c context.Context, r *jetty_grpc.Auth
 
 	return &jetty_grpc.AuthChallengeRespown{Success: true, RemoteSig: signature}, nil
 }
+
 func (j *jettyControlServer) ToJettyConnect(c context.Context, r *jetty_grpc.ToJettyConnectRequest) (*jetty_grpc.ToJettyConnectRespown, error) {
 	info, ok := NatInfoMgr.GetByName(r.TargetName)
 	if !ok {
@@ -98,6 +103,7 @@ func (j *jettyControlServer) ToJettyConnect(c context.Context, r *jetty_grpc.ToJ
 
 	return &jetty_grpc.ToJettyConnectRespown{Success: true, Addr: targetinfo.Addr, Time: timeNow}, nil
 }
+
 func (j *jettyControlServer) JettyConnectIncoming(c context.Context, r *jetty_grpc.JettyConnectIncomingRequest) (*jetty_grpc.JettyConnectIncomingRespown, error) {
 	logger.Sugar.Infoln("收到连接信息：", r.TargetName)
 	addr, err := net.ResolveUDPAddr("udp", r.Addr)
@@ -124,6 +130,9 @@ func (j *jettyControlServer) GetConnections(context.Context, *jetty_grpc.Null) (
 
 	var list []string
 	for _, v := range infoList {
+		if v.Status == "Offline" {
+			continue
+		}
 		list = append(list, v.GetName())
 	}
 
@@ -176,12 +185,14 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		cancel2()
 		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
 	}
-
-	err = tun.AddHost(ip.String(), clientID)
+	ipAddr := ip.String()
+	err = tun.AddHost(ipAddr, clientID)
 	if err != nil {
 		cancel2()
 		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, err
 	}
+	logger.Sugar.Infof("已添加解析 %s -> %s", clientID, ipAddr)
+	SendNewCoreMsgCh(CoreMsg{Level: 0, Msg: fmt.Sprintf("已添加解析 %s -> %s", clientID, ipAddr)})
 
 	ctx3, cancel3 := context.WithCancel(ctx2)
 	go func() {
@@ -197,6 +208,7 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		if err != nil {
 			logger.Sugar.Warnf("RemoveHost err: %s", err)
 		}
+		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", clientID)})
 	}()
 
 	logger.Sugar.Infof("客户端 %s 已分配虚拟 IP: %s", clientID, ip)

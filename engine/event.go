@@ -12,17 +12,15 @@ import (
 
 // Event 是推送给外部的标准事件结构体
 type Event struct {
-	Type string `json:"type"` // 事件类型，如 "NewConnection", "NodeOffline"
-	Data any    `json:"data"` // 事件附带的数据
+	Type string `json:"type"`
+	Data any    `json:"data"`
 }
 
 var (
-	// subscribers 存放所有正在监听事件的客户端通道
 	subscribers   = make(map[chan Event]bool)
 	subscribersMu sync.RWMutex
 )
 
-// Publish 发送一个事件到广播中心 (供内核调用)
 func Publish(eventType string, data any) {
 	e := Event{Type: eventType, Data: data}
 
@@ -47,9 +45,8 @@ func EventStreamHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("Access-Control-Allow-Origin", "*") // 允许跨域
+	w.Header().Set("Access-Control-Allow-Origin", "*")
 
-	// 🌟 拦截门神：验证 Header
 	if !checkAuth(r) {
 		logger.Sugar.Warnf("非法 API 调用尝试，IP: %s", r.RemoteAddr)
 		w.WriteHeader(http.StatusUnauthorized)
@@ -63,21 +60,18 @@ func EventStreamHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 确保服务器支持 Flush (实时推流)
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
 		return
 	}
 
-	// 2. 为当前连接创建一个专属的事件接收通道
 	clientCh := make(chan Event, 100)
 
 	subscribersMu.Lock()
 	subscribers[clientCh] = true
 	subscribersMu.Unlock()
 
-	// 3. 客户端断开连接时的清理工作
 	defer func() {
 		subscribersMu.Lock()
 		delete(subscribers, clientCh)
@@ -85,7 +79,6 @@ func EventStreamHandler(w http.ResponseWriter, r *http.Request) {
 		close(clientCh)
 	}()
 
-	// 4. 保持连接并无限循环推送
 	for {
 		select {
 		case e := <-clientCh:
@@ -106,16 +99,22 @@ func mountPublish() {
 	NewForwardCh := JettyNat.NewForwardCh.Subscribe()
 	NewDisForwardCh := JettyNat.NewDisForwardCh.Subscribe()
 	NewSpeedCh := JettyNat.CurrentSpeedCh.Subscribe()
+	NewCoreMsgCh := JettyNat.NewCoreMsgCh.Subscribe()
 	defer func() {
 		JettyNat.NewConnectCh.Unsubscribe(NewConnectCh)
 		JettyNat.NewDisconnectCh.Unsubscribe(NewDisConnectCh)
 		JettyNat.NewForwardCh.Unsubscribe(NewForwardCh)
 		JettyNat.NewDisForwardCh.Unsubscribe(NewDisForwardCh)
 		JettyNat.CurrentSpeedCh.Unsubscribe(NewSpeedCh)
+		JettyNat.NewCoreMsgCh.Unsubscribe(NewCoreMsgCh)
 	}()
 
 	for {
 		select {
+		case Msg := <-NewCoreMsgCh:
+			Publish("CoreMsg", map[string]any{
+				"msg": Msg,
+			})
 		case info := <-NewConnectCh:
 			Publish("Connect", map[string]any{
 				"name": info.Name,
