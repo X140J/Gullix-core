@@ -73,6 +73,18 @@ message DateStreamRespown {
   uint64 Id = 1;
 }
 
+message JettyPubConnectRequest {
+  string Sha = 1;
+  string FormPubkey = 2;
+  string ToPubKey = 3;
+  string Addr = 4;
+  string Time = 5;
+}
+
+message JettyPubConnectRespown {
+  string Addr = 1;
+}
+
 service ControlService {
   rpc SendCommand(ControlMsg) returns (ControlMsg);
   rpc Test(BaseRespown) returns (BaseRespown);
@@ -84,6 +96,6 @@ service ControlService {
   rpc GetForwardServers(Null) returns (GetForwardServersRespown);
   rpc DoTunMode(BaseRespown) returns (BaseRespown);
   rpc StartTunMode(DateStreamRespown) returns (BaseRespown);
-
+  rpc JettyPubConnect(JettyPubConnectRequest) returns (JettyPubConnectRespown);
   rpc TunnelStream(stream ControlMsg) returns (stream ControlMsg);
 }

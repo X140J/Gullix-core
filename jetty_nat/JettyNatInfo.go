@@ -221,6 +221,7 @@ func (info *Info) Remove() error {
 }
 
 func (info *Info) Close() error {
+	info.tun.Close()
 	err := info.quic.Conn.CloseWithError(0, "close")
 	if err != nil {
 		logger.Sugar.Error(err)
@@ -545,6 +546,7 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 		<-ctx2.Done()
 		_ = dev.Close()
 		_ = tun.RemoveHost(info.Name)
+		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", info.Name)})
 	}()
 
 	info.SetTun(Tun{

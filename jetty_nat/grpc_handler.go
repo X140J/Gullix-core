@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sync"
 	"time"
 
 	"core/auth"
@@ -105,7 +106,7 @@ func (j *jettyControlServer) ToJettyConnect(c context.Context, r *jetty_grpc.ToJ
 }
 
 func (j *jettyControlServer) JettyConnectIncoming(c context.Context, r *jetty_grpc.JettyConnectIncomingRequest) (*jetty_grpc.JettyConnectIncomingRespown, error) {
-	logger.Sugar.Infoln("收到连接信息：", r.TargetName)
+	logger.Sugar.Infof("收到连接信息: %s | Addr: %s", r.TargetName, r.Addr)
 	addr, err := net.ResolveUDPAddr("udp", r.Addr)
 	if err != nil {
 		return &jetty_grpc.JettyConnectIncomingRespown{Success: false}, err
@@ -225,4 +226,113 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		Success: true,
 		Message: ip.String(),
 	}, nil
+}
+
+type pubKeyProbe struct {
+	Sha        string
+	FormPubkey string
+	ToPubKey   string
+	Addr       string
+	Time       string
+}
+
+type pubKeyProbeMgr struct {
+	pubKeys map[string]*pubKeyProbe
+
+	probeTTL time.Duration
+
+	mu sync.Mutex
+}
+
+var pubKProbe = &pubKeyProbeMgr{
+	pubKeys:  make(map[string]*pubKeyProbe),
+	probeTTL: 100 * time.Second,
+}
+
+// JettyPubConnect todo:加入公钥发包寻找的方法 JettyPubConnect IncomingConnect(已有)
+func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.JettyPubConnectRequest) (*jetty_grpc.JettyPubConnectRespown, error) {
+	if r.ToPubKey == "" {
+		return nil, errors.New("ToPubKey 为空")
+	}
+	if r.Addr == "" {
+		r.Addr = j.info.Addr.String()
+	}
+
+	if pubKProbe.SetIfAbsent(pubKeyProbe{
+		Sha:        r.Sha,
+		FormPubkey: r.FormPubkey,
+		ToPubKey:   r.ToPubKey,
+		Addr:       r.Addr,
+		Time:       r.Time,
+	}) {
+		return nil, errors.New("重复请求")
+	}
+
+	if j.info != nil && j.info.PublicKey == r.ToPubKey {
+		return &jetty_grpc.JettyPubConnectRespown{Addr: j.info.Addr.String()}, nil
+	}
+
+	info, ok := NatInfoMgr.jetty[r.ToPubKey]
+	if ok && info != nil {
+		_, err := info.grpcClient.JettyConnectIncoming(context.Background(), &jetty_grpc.JettyConnectIncomingRequest{TargetName: j.info.Name, Addr: r.Addr})
+		return &jetty_grpc.JettyPubConnectRespown{Addr: info.Addr.String()}, err
+	}
+
+	var Addr chan string
+	Addr = make(chan string, 1)
+	infos := NatInfoMgr.GetAllConnections()
+	go func() {
+		for _, v := range infos {
+			if v == j.info {
+				continue
+			}
+			go func() {
+				r, err := v.grpcClient.JettyPubConnect(c, r)
+				if err != nil {
+					return
+				}
+				if r.Addr != "" {
+					Addr <- r.Addr
+				}
+			}()
+		}
+	}()
+
+	select {
+	case addr := <-Addr:
+		if addr != "" {
+			return &jetty_grpc.JettyPubConnectRespown{Addr: addr}, nil
+		}
+		close(Addr)
+	case <-c.Done():
+		return nil, errors.New(fmt.Sprintf("已停止"))
+	}
+
+	return nil, errors.New(fmt.Sprintf("未找到目标"))
+}
+
+// SetIfAbsent 尝试插入, 返回 true 表示 key 已存在(本次未插入)
+func (p *pubKeyProbeMgr) SetIfAbsent(r pubKeyProbe) bool {
+	if r.Sha == "" {
+		return true
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if _, ok := p.pubKeys[r.Sha]; ok {
+		return true
+	}
+
+	rr := r
+	p.pubKeys[r.Sha] = &rr
+
+	time.AfterFunc(p.probeTTL, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if cur, ok := p.pubKeys[r.Sha]; ok && cur == &rr {
+			delete(p.pubKeys, r.Sha)
+		}
+	})
+	return false
 }

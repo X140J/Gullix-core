@@ -29,6 +29,7 @@ const (
 	ControlService_GetForwardServers_FullMethodName    = "/JettyNat.ControlService/GetForwardServers"
 	ControlService_DoTunMode_FullMethodName            = "/JettyNat.ControlService/DoTunMode"
 	ControlService_StartTunMode_FullMethodName         = "/JettyNat.ControlService/StartTunMode"
+	ControlService_JettyPubConnect_FullMethodName      = "/JettyNat.ControlService/JettyPubConnect"
 	ControlService_TunnelStream_FullMethodName         = "/JettyNat.ControlService/TunnelStream"
 )
 
@@ -46,6 +47,7 @@ type ControlServiceClient interface {
 	GetForwardServers(ctx context.Context, in *Null, opts ...grpc.CallOption) (*GetForwardServersRespown, error)
 	DoTunMode(ctx context.Context, in *BaseRespown, opts ...grpc.CallOption) (*BaseRespown, error)
 	StartTunMode(ctx context.Context, in *DateStreamRespown, opts ...grpc.CallOption) (*BaseRespown, error)
+	JettyPubConnect(ctx context.Context, in *JettyPubConnectRequest, opts ...grpc.CallOption) (*JettyPubConnectRespown, error)
 	TunnelStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ControlMsg, ControlMsg], error)
 }
 
@@ -157,6 +159,16 @@ func (c *controlServiceClient) StartTunMode(ctx context.Context, in *DateStreamR
 	return out, nil
 }
 
+func (c *controlServiceClient) JettyPubConnect(ctx context.Context, in *JettyPubConnectRequest, opts ...grpc.CallOption) (*JettyPubConnectRespown, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(JettyPubConnectRespown)
+	err := c.cc.Invoke(ctx, ControlService_JettyPubConnect_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controlServiceClient) TunnelStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ControlMsg, ControlMsg], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &ControlService_ServiceDesc.Streams[0], ControlService_TunnelStream_FullMethodName, cOpts...)
@@ -184,6 +196,7 @@ type ControlServiceServer interface {
 	GetForwardServers(context.Context, *Null) (*GetForwardServersRespown, error)
 	DoTunMode(context.Context, *BaseRespown) (*BaseRespown, error)
 	StartTunMode(context.Context, *DateStreamRespown) (*BaseRespown, error)
+	JettyPubConnect(context.Context, *JettyPubConnectRequest) (*JettyPubConnectRespown, error)
 	TunnelStream(grpc.BidiStreamingServer[ControlMsg, ControlMsg]) error
 	mustEmbedUnimplementedControlServiceServer()
 }
@@ -224,6 +237,9 @@ func (UnimplementedControlServiceServer) DoTunMode(context.Context, *BaseRespown
 }
 func (UnimplementedControlServiceServer) StartTunMode(context.Context, *DateStreamRespown) (*BaseRespown, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartTunMode not implemented")
+}
+func (UnimplementedControlServiceServer) JettyPubConnect(context.Context, *JettyPubConnectRequest) (*JettyPubConnectRespown, error) {
+	return nil, status.Error(codes.Unimplemented, "method JettyPubConnect not implemented")
 }
 func (UnimplementedControlServiceServer) TunnelStream(grpc.BidiStreamingServer[ControlMsg, ControlMsg]) error {
 	return status.Error(codes.Unimplemented, "method TunnelStream not implemented")
@@ -429,6 +445,24 @@ func _ControlService_StartTunMode_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControlService_JettyPubConnect_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(JettyPubConnectRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).JettyPubConnect(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_JettyPubConnect_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).JettyPubConnect(ctx, req.(*JettyPubConnectRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ControlService_TunnelStream_Handler(srv interface{}, stream grpc.ServerStream) error {
 	return srv.(ControlServiceServer).TunnelStream(&grpc.GenericServerStream[ControlMsg, ControlMsg]{ServerStream: stream})
 }
@@ -482,6 +516,10 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartTunMode",
 			Handler:    _ControlService_StartTunMode_Handler,
+		},
+		{
+			MethodName: "JettyPubConnect",
+			Handler:    _ControlService_JettyPubConnect_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

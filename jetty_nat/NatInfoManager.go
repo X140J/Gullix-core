@@ -19,11 +19,14 @@ package JettyNat
 
 import (
 	"context"
+	"core/jetty_grpc"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
 	"sync"
 	"time"
+	"uuid"
 
 	"core/logger"
 
@@ -354,4 +357,66 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	}()
 
 	return info, nil
+}
+
+func (m *NatInfoManager) GetInfoByPubKey(pubKey string) (*Info, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	info, ok := m.jetty[pubKey]
+	return info, ok
+}
+
+func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
+	info, ok := m.GetInfoByPubKey(pubKey)
+	if ok && info != nil {
+		if info.GetStatus() == "Online" {
+			logger.Sugar.Infof("目标已经连接: %s", info.Name)
+			return errors.New(fmt.Sprintf("目标已经连接: %s", info.Name))
+		}
+		err := info.Reconnect()
+		return err
+	}
+	infos := m.GetAllConnections()
+	ctx, cancel := context.WithCancel(m.Ctx)
+	pMsg := &jetty_grpc.JettyPubConnectRequest{
+		Sha:        uuid.New().String(),
+		FormPubkey: m.Config.Key.PublicKey,
+		ToPubKey:   pubKey,
+		Addr:       "",
+		Time:       time.Now().String(),
+	}
+
+	var Addr chan string
+	Addr = make(chan string, 1)
+	go func() {
+		for _, v := range infos {
+			go func() {
+				r, err := v.grpcClient.JettyPubConnect(ctx, pMsg)
+				if err != nil {
+					return
+				}
+				if r.Addr != "" {
+					Addr <- r.Addr
+				}
+			}()
+		}
+	}()
+
+	select {
+	case addr := <-Addr:
+		close(Addr)
+		cancel()
+		ad, err := net.ResolveUDPAddr("udp", addr)
+		if err != nil {
+			return err
+		}
+		err = m.DirectConnect(ad)
+		if err != nil {
+			return err
+		}
+		return nil
+	case <-time.After(pubKProbe.probeTTL):
+		cancel()
+		return errors.New(fmt.Sprintf("已停止"))
+	}
 }
