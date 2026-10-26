@@ -376,10 +376,11 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 		err := info.Reconnect()
 		return err
 	}
+	UUID, _ := uuid.New().MarshalText()
 	infos := m.GetAllConnections()
 	ctx, cancel := context.WithCancel(m.Ctx)
 	pMsg := &jetty_grpc.JettyPubConnectRequest{
-		Sha:        uuid.New().String(),
+		UUID:       UUID,
 		FormPubkey: m.Config.Key.PublicKey,
 		ToPubKey:   pubKey,
 		Addr:       "",

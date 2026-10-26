@@ -74,7 +74,7 @@ message DateStreamRespown {
 }
 
 message JettyPubConnectRequest {
-  string Sha = 1;
+  bytes UUID = 1;
   string FormPubkey = 2;
   string ToPubKey = 3;
   string Addr = 4;

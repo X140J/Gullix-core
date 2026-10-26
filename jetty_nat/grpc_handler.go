@@ -229,7 +229,7 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 }
 
 type pubKeyProbe struct {
-	Sha        string
+	UUID       []byte
 	FormPubkey string
 	ToPubKey   string
 	Addr       string
@@ -259,7 +259,7 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 	}
 
 	if pubKProbe.SetIfAbsent(pubKeyProbe{
-		Sha:        r.Sha,
+		UUID:       r.UUID,
 		FormPubkey: r.FormPubkey,
 		ToPubKey:   r.ToPubKey,
 		Addr:       r.Addr,
@@ -313,25 +313,25 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 
 // SetIfAbsent 尝试插入, 返回 true 表示 key 已存在(本次未插入)
 func (p *pubKeyProbeMgr) SetIfAbsent(r pubKeyProbe) bool {
-	if r.Sha == "" {
+	if r.UUID == nil {
 		return true
 	}
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
-
-	if _, ok := p.pubKeys[r.Sha]; ok {
+	s := string(r.UUID)
+	if _, ok := p.pubKeys[s]; ok {
 		return true
 	}
 
 	rr := r
-	p.pubKeys[r.Sha] = &rr
+	p.pubKeys[s] = &rr
 
 	time.AfterFunc(p.probeTTL, func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		if cur, ok := p.pubKeys[r.Sha]; ok && cur == &rr {
-			delete(p.pubKeys, r.Sha)
+		if cur, ok := p.pubKeys[s]; ok && cur == &rr {
+			delete(p.pubKeys, s)
 		}
 	})
 	return false

@@ -60,12 +60,13 @@ func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, 
 			logger.Sugar.Warnf("开启GRPC服务失败: %s", err)
 		}
 	}()
-	go func() {
-		err = engine.StartAPIServer(ctx, &wg, appCfg.Common.DaemonAddr)
-		if err != nil {
-			logger.Sugar.Warnf("开启API服务失败: %s", err)
-		}
-	}()
+
+	//go func() {
+	//	err = engine.StartAPIServer(ctx, &wg, appCfg.Common.DaemonAddr)
+	//	if err != nil {
+	//		logger.Sugar.Warnf("开启API服务失败: %s", err)
+	//	}
+	//}()
 
 	return &wg, err
 }

@@ -767,7 +767,7 @@ func (x *DateStreamRespown) GetId() uint64 {
 
 type JettyPubConnectRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Sha           string                 `protobuf:"bytes,1,opt,name=Sha,proto3" json:"Sha,omitempty"`
+	UUID          []byte                 `protobuf:"bytes,1,opt,name=UUID,proto3" json:"UUID,omitempty"`
 	FormPubkey    string                 `protobuf:"bytes,2,opt,name=FormPubkey,proto3" json:"FormPubkey,omitempty"`
 	ToPubKey      string                 `protobuf:"bytes,3,opt,name=ToPubKey,proto3" json:"ToPubKey,omitempty"`
 	Addr          string                 `protobuf:"bytes,4,opt,name=Addr,proto3" json:"Addr,omitempty"`
@@ -806,11 +806,11 @@ func (*JettyPubConnectRequest) Descriptor() ([]byte, []int) {
 	return file_jetty_grpc_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *JettyPubConnectRequest) GetSha() string {
+func (x *JettyPubConnectRequest) GetUUID() []byte {
 	if x != nil {
-		return x.Sha
+		return x.UUID
 	}
-	return ""
+	return nil
 }
 
 func (x *JettyPubConnectRequest) GetFormPubkey() string {
@@ -940,9 +940,9 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\x04list\x18\x01 \x03(\v2\x17.JettyNat.ForwardServerR\x04list\"\x06\n" +
 	"\x04Null\"#\n" +
 	"\x11DateStreamRespown\x12\x0e\n" +
-	"\x02Id\x18\x01 \x01(\x04R\x02Id\"\x8e\x01\n" +
-	"\x16JettyPubConnectRequest\x12\x10\n" +
-	"\x03Sha\x18\x01 \x01(\tR\x03Sha\x12\x1e\n" +
+	"\x02Id\x18\x01 \x01(\x04R\x02Id\"\x90\x01\n" +
+	"\x16JettyPubConnectRequest\x12\x12\n" +
+	"\x04UUID\x18\x01 \x01(\fR\x04UUID\x12\x1e\n" +
 	"\n" +
 	"FormPubkey\x18\x02 \x01(\tR\n" +
 	"FormPubkey\x12\x1a\n" +

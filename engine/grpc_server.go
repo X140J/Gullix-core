@@ -74,7 +74,7 @@ func StartGRPCServer(ctx context.Context, wg *sync.WaitGroup, addr string) error
 		),
 	)
 
-	core_grpc.RegisterCoreEngineServer(grpcServer, &CoreGrpcServer{})
+	core_grpc.RegisterCoreEngineServer(grpcServer, &CoreGrpcServer{coreMgr: CoreManager})
 
 	logger.Sugar.Infof("核心 gRPC 监听引擎已启动 (安全模式)，正在监听: %s", addr)
 	wg.Go(func() {

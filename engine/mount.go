@@ -345,6 +345,7 @@ func mountCoreHandlers() {
 }
 
 type CoreGrpcServer struct {
+	coreMgr *JettyNat.NatInfoManager
 	core_grpc.UnimplementedCoreEngineServer
 }
 
@@ -655,5 +656,14 @@ func (s *CoreGrpcServer) StartTunMode(ctx context.Context, m *core_grpc.GetInfoB
 	if err != nil {
 		return &core_grpc.BaseResponse{Success: false, Message: err.Error()}, err
 	}
+	return &core_grpc.BaseResponse{Success: true}, nil
+}
+
+func (s *CoreGrpcServer) ToPubKeyConnect(c context.Context, r *core_grpc.ToPubKeyConnectRequest) (*core_grpc.BaseResponse, error) {
+	err := s.coreMgr.ToPubKeyConnect(r.PubKey)
+	if err != nil {
+		return &core_grpc.BaseResponse{Success: false, Message: err.Error()}, err
+	}
+
 	return &core_grpc.BaseResponse{Success: true}, nil
 }

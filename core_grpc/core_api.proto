@@ -39,7 +39,7 @@ message AppConfigDTO {
   bool CopyNetWork = 12;
   bool FirstTime = 13;
   bool WhiteListMode = 14;
-  map<string, string> Whitelist = 15; // 原生支持 map！
+  map<string, string> Whitelist = 15;
 }
 
 message ForwardServerDTO {
@@ -49,11 +49,6 @@ message ForwardServerDTO {
   string Notice = 4;
 }
 
-// ==========================================
-// 2. 请求与响应格式定义
-// ==========================================
-
-// 通用的简单响应 (替代你原来的 EngineResponse)
 message BaseResponse {
   bool Success = 1;
   string Message = 2;
@@ -69,7 +64,7 @@ message NullRequest {}
 message GetAllConnectionsRequest {}
 
 message GetAllConnectionsResponse {
-  repeated InfoDTO list = 1; // repeated 代表 Go 里的 Slice 切片
+  repeated InfoDTO list = 1;
   int32 total = 2;
 }
 
@@ -162,6 +157,10 @@ message GetViewInfoResponse {
   int32 OnForwardNum = 2;
 }
 
+message ToPubKeyConnectRequest {
+  string PubKey = 1;
+}
+
 service CoreEngine {
   // 状态查询类
   rpc GetViewInfo (NullRequest) returns (GetViewInfoResponse);
@@ -185,9 +184,10 @@ service CoreEngine {
   rpc DisconnectInfoByName(GetInfoByNameRequest) returns (BaseResponse);
   rpc RemoveInfoByName(GetInfoByNameRequest) returns (BaseResponse);
   rpc ReconnectInfoByName(GetInfoByNameRequest) returns (BaseResponse);
-  rpc RestartEngine (GetAllConnectionsRequest) returns (BaseResponse); // 可以复用空请求
+  rpc RestartEngine (GetAllConnectionsRequest) returns (BaseResponse);
   rpc CloseCore (GetAllConnectionsRequest) returns (BaseResponse);
   rpc StartTunMode (GetInfoByNameRequest) returns (BaseResponse);
+  rpc ToPubKeyConnect(ToPubKeyConnectRequest) returns (BaseResponse);
 
   // 订阅类
   rpc SubscribeConnect (SubscribeConnectRequest) returns (stream InfoConnected);
