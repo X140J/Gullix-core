@@ -349,12 +349,12 @@ type CoreGrpcServer struct {
 	core_grpc.UnimplementedCoreEngineServer
 }
 
-func (*CoreGrpcServer) GetAllConnections(context.Context, *core_grpc.GetAllConnectionsRequest) (*core_grpc.GetAllConnectionsResponse, error) {
-	if CoreManager == nil {
+func (s *CoreGrpcServer) GetAllConnections(context.Context, *core_grpc.GetAllConnectionsRequest) (*core_grpc.GetAllConnectionsResponse, error) {
+	if s.coreMgr == nil {
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
 	}
 
-	list := CoreManager.GetAllConnectionsOrderByName()
+	list := s.coreMgr.GetAllConnectionsOrderByName()
 	var listDTO []*core_grpc.InfoDTO
 	for _, v := range list {
 		listDTO = append(listDTO, v.ToDTO())
@@ -480,8 +480,8 @@ func (*CoreGrpcServer) DeleteForward(c context.Context, r *core_grpc.DeleteForwa
 
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
-func (*CoreGrpcServer) CloseCore(context.Context, *core_grpc.GetAllConnectionsRequest) (*core_grpc.BaseResponse, error) {
-	if CoreManager == nil {
+func (s *CoreGrpcServer) CloseCore(context.Context, *core_grpc.GetAllConnectionsRequest) (*core_grpc.BaseResponse, error) {
+	if s.coreMgr == nil {
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
 	}
 
@@ -494,21 +494,22 @@ func (*CoreGrpcServer) CloseCore(context.Context, *core_grpc.GetAllConnectionsRe
 
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
-func (*CoreGrpcServer) DirectConnect(c context.Context, r *core_grpc.DirectConnectRequest) (*core_grpc.BaseResponse, error) {
+
+func (s *CoreGrpcServer) DirectConnect(c context.Context, r *core_grpc.DirectConnectRequest) (*core_grpc.BaseResponse, error) {
 	addr, err := net.ResolveUDPAddr("udp", r.Addr)
 	if err != nil {
 		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("Error:%v", err)}, err
 	}
 
-	err = CoreManager.DirectConnect(addr)
+	err = s.coreMgr.DirectConnect(addr)
 	if err != nil {
 		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("Error:%v", err)}, err
 	}
 
 	return &core_grpc.BaseResponse{Success: true}, err
 }
-func (*CoreGrpcServer) JettyConnect(c context.Context, r *core_grpc.JettyConnectRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := CoreManager.GetByName(r.From)
+func (s *CoreGrpcServer) JettyConnect(c context.Context, r *core_grpc.JettyConnectRequest) (*core_grpc.BaseResponse, error) {
+	info, ok := s.coreMgr.GetByName(r.From)
 	if !ok {
 		return &core_grpc.BaseResponse{Success: false}, errors.New("未找到接应对象")
 	}
@@ -518,8 +519,8 @@ func (*CoreGrpcServer) JettyConnect(c context.Context, r *core_grpc.JettyConnect
 	}
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
-func (*CoreGrpcServer) DisconnectInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := CoreManager.GetByName(r.Name)
+func (s *CoreGrpcServer) DisconnectInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
+	info, ok := s.coreMgr.GetByName(r.Name)
 	if !ok {
 		return &core_grpc.BaseResponse{Success: false}, errors.New("未知用户")
 	}
@@ -529,8 +530,9 @@ func (*CoreGrpcServer) DisconnectInfoByName(c context.Context, r *core_grpc.GetI
 	}
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
-func (*CoreGrpcServer) RemoveInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := CoreManager.GetByName(r.Name)
+
+func (s *CoreGrpcServer) RemoveInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
+	info, ok := s.coreMgr.GetByName(r.Name)
 	if !ok {
 		return &core_grpc.BaseResponse{Success: false}, errors.New("未知用户")
 	}
@@ -540,8 +542,9 @@ func (*CoreGrpcServer) RemoveInfoByName(c context.Context, r *core_grpc.GetInfoB
 	}
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
-func (*CoreGrpcServer) ReconnectInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := CoreManager.GetByName(r.Name)
+
+func (s *CoreGrpcServer) ReconnectInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
+	info, ok := s.coreMgr.GetByName(r.Name)
 	if !ok {
 		return &core_grpc.BaseResponse{Success: false}, errors.New("未知用户")
 	}

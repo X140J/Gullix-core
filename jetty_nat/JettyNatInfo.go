@@ -46,7 +46,7 @@ type Info struct {
 	quic QuicConnection
 	Addr net.Addr
 
-	tun         Tun
+	tun         *Tun
 	grpcClient  jetty_grpc.ControlServiceClient
 	connectTime time.Time
 	activeTime  time.Duration
@@ -115,7 +115,10 @@ func (info *Info) ToDTO() *core_grpc.InfoDTO {
 		addrStr = info.Addr.String()
 	}
 
-	tunAddrStr := info.tun.tunAddr
+	tunAddrStr := ""
+	if info.tun != nil {
+		tunAddrStr = info.tun.tunAddr
+	}
 
 	// 3. 返回纯净的结构体
 	return &core_grpc.InfoDTO{
@@ -221,7 +224,10 @@ func (info *Info) Remove() error {
 }
 
 func (info *Info) Close() error {
-	info.tun.Close()
+	if info.tun != nil {
+		info.tun.Close()
+	}
+
 	err := info.quic.Conn.CloseWithError(0, "close")
 	if err != nil {
 		logger.Sugar.Error(err)
@@ -300,21 +306,21 @@ func (info *Info) SetStatus(s string) {
 func (info *Info) SetName(name string) {
 	info.mu.Lock()
 	info.Name = name
-	info.Status = "Online"
 	info.mu.Unlock()
-
 }
 
-// GetStatus 并发安全地读取连接状态。
-// 注意：状态由 info.mu 保护，任何读取都必须走这里，
-// 不能用 m.mu 去读（两把锁保护同一字段会直接产生数据竞争）。
 func (info *Info) GetStatus() string {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 	return info.Status
 }
 
-// GetForward 并发安全地获取一条转发任务
+func (info *Info) GetPubKey() string {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	return info.PublicKey
+}
+
 func (info *Info) GetForward(name string) (*Forward, bool) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
@@ -322,7 +328,6 @@ func (info *Info) GetForward(name string) (*Forward, bool) {
 	return f, ok
 }
 
-// HasForward 并发安全地判断是否已存在同名转发
 func (info *Info) HasForward(name string) bool {
 	_, ok := info.GetForward(name)
 	return ok
@@ -563,7 +568,7 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 func (info *Info) SetTun(tun2 Tun) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
-	info.tun = tun2
+	info.tun = &tun2
 }
 
 func (t *Tun) Close() {

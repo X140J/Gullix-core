@@ -192,6 +192,18 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
+				Name:        "ToPubKeyConnect",
+				Description: "使用对方公钥进行寻找连接",
+				Args:        []string{},
+				Handler: func(args string) {
+					err := bash.ToPubKeyConnect(args)
+					if err != nil {
+						t.AddMessage(tui.RoleSystem, fmt.Sprintf("连接失败: %s", err))
+					}
+				},
+			},
+
+			{
 				Name: "exit", Description: "退出", Handler: func(_ string) {
 					t.Exit()
 					cancel()

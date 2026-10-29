@@ -105,16 +105,6 @@ func (m *NatInfoManager) GetByName(name string) (*Info, bool) {
 }
 
 func (m *NatInfoManager) DirectConnect(addr net.Addr) error {
-	m.mu.Lock()
-	info, ok := m.jetty[addr.String()]
-	m.mu.Unlock()
-	if ok {
-		if info.GetStatus() == "Online" {
-			logger.Sugar.Warn("目标已连接,请勿重复连接", ok, addr)
-			return fmt.Errorf("目标已连接,请勿重复连接,Addr:%v \n", addr)
-		}
-	}
-
 	conn, err := DirectConnect(context.Background(), addr)
 	if err != nil {
 		logger.Sugar.Warnf("连接 %s 失败: %s", addr.String(), err)
@@ -211,7 +201,6 @@ func (m *NatInfoManager) GetAllConnectionsOrderByName() []*Info {
 	}
 	m.mu.Unlock()
 
-	// Name 由 info.mu 保护，排序必须在锁外通过 GetName 读取
 	sort.Slice(JettyInfos, func(i, j int) bool {
 		return JettyInfos[i].GetName() < JettyInfos[j].GetName()
 	})
@@ -390,8 +379,9 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 	var Addr chan string
 	Addr = make(chan string, 1)
 	go func() {
+		var wg sync.WaitGroup
 		for _, v := range infos {
-			go func() {
+			wg.Go(func() {
 				r, err := v.grpcClient.JettyPubConnect(ctx, pMsg)
 				if err != nil {
 					return
@@ -399,13 +389,14 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 				if r.Addr != "" {
 					Addr <- r.Addr
 				}
-			}()
+			})
 		}
+		wg.Wait()
+		cancel()
 	}()
 
 	select {
 	case addr := <-Addr:
-		close(Addr)
 		cancel()
 		ad, err := net.ResolveUDPAddr("udp", addr)
 		if err != nil {
@@ -416,6 +407,8 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 			return err
 		}
 		return nil
+	case <-ctx.Done():
+		return errors.New("未找到目标")
 	case <-time.After(pubKProbe.probeTTL):
 		cancel()
 		return errors.New(fmt.Sprintf("已停止"))

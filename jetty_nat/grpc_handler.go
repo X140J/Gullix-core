@@ -246,11 +246,12 @@ type pubKeyProbeMgr struct {
 
 var pubKProbe = &pubKeyProbeMgr{
 	pubKeys:  make(map[string]*pubKeyProbe),
-	probeTTL: 100 * time.Second,
+	probeTTL: 10 * time.Second,
 }
 
 // JettyPubConnect todo:加入公钥发包寻找的方法 JettyPubConnect IncomingConnect(已有)
 func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.JettyPubConnectRequest) (*jetty_grpc.JettyPubConnectRespown, error) {
+	logger.Sugar.Infof("收到公钥连接请求: %s -> %s", r.FormPubkey, r.ToPubKey)
 	if r.ToPubKey == "" {
 		return nil, errors.New("ToPubKey 为空")
 	}
@@ -278,15 +279,17 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 		return &jetty_grpc.JettyPubConnectRespown{Addr: info.Addr.String()}, err
 	}
 
+	ctx, cancel := context.WithCancel(c)
 	var Addr chan string
 	Addr = make(chan string, 1)
 	infos := NatInfoMgr.GetAllConnections()
 	go func() {
+		var wg sync.WaitGroup
 		for _, v := range infos {
 			if v == j.info {
 				continue
 			}
-			go func() {
+			wg.Go(func() {
 				r, err := v.grpcClient.JettyPubConnect(c, r)
 				if err != nil {
 					return
@@ -294,8 +297,10 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 				if r.Addr != "" {
 					Addr <- r.Addr
 				}
-			}()
+			})
 		}
+		wg.Wait()
+		cancel()
 	}()
 
 	select {
@@ -304,6 +309,8 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 			return &jetty_grpc.JettyPubConnectRespown{Addr: addr}, nil
 		}
 		close(Addr)
+	case <-ctx.Done():
+		return nil, errors.New("未找到目标")
 	case <-c.Done():
 		return nil, errors.New(fmt.Sprintf("已停止"))
 	}

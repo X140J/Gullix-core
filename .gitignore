@@ -38,3 +38,4 @@ config/forward
 # 运行期产物
 logs/
 tmp/
+dist/

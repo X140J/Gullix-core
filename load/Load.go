@@ -55,7 +55,7 @@ func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, 
 	engine.InitEngine(m)
 	var wg sync.WaitGroup
 	go func() {
-		err := engine.StartGRPCServer(ctx, &wg, appCfg.Common.CoreGRPCAddr)
+		err := engine.StartGRPCServer(ctx, &wg, m, appCfg.Common.CoreGRPCAddr)
 		if err != nil {
 			logger.Sugar.Warnf("开启GRPC服务失败: %s", err)
 		}
