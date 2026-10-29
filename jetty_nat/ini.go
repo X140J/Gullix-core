@@ -30,7 +30,9 @@ import (
 	"gopkg.in/ini.v1"
 )
 
-const ConfigPath = "./config/core.ini"
+const (
+	ConfigPath = "./config/core.ini"
+)
 
 // AppConfig 对应整个 ini 文件
 type AppConfig struct {
@@ -107,7 +109,6 @@ func LoadOrCreateConfig(filePath string) (*AppConfig, error) {
 			Gateway:     "192.168.90.1",
 		},
 		FirstTime: true,
-		// 必须显式初始化：否则下面把 [whitelist] 条目写进 nil map 会直接 panic
 		Whitelist: make(map[string]string),
 	}
 
@@ -142,18 +143,12 @@ func LoadOrCreateConfig(filePath string) (*AppConfig, error) {
 		return nil, err
 	}
 
-	// 防御性保证：Whitelist 必须可写，否则下面的赋值会 panic
-	if defaultConfig.Whitelist == nil {
-		defaultConfig.Whitelist = make(map[string]string)
+	whitelist, err := LoadWhitelist(WhiteListPath)
+	if err != nil {
+		logger.Sugar.Errorf("加载白名单失败 (%s): %v", WhiteListPath, err)
+		whitelist = make(map[string]string)
 	}
-
-	sec := cfg.Section("whitelist")
-	if sec != nil {
-		// 遍历该节区下的所有 Key，塞入我们的内存 map
-		for _, key := range sec.Keys() {
-			defaultConfig.Whitelist[key.Name()] = key.Value()
-		}
-	}
+	defaultConfig.Whitelist = whitelist
 
 	return defaultConfig, nil
 }
@@ -162,26 +157,22 @@ func LoadOrCreateConfig(filePath string) (*AppConfig, error) {
 func (a *AppConfig) SaveConfig(filePath string) error {
 	cfg := ini.Empty()
 
-	// 1. 自动反射写入结构体 (此时 Whitelist 因为有 ini:"-" 会被忽略)
-	err := ini.ReflectFrom(cfg, a)
-	if err != nil {
+	if err := ini.ReflectFrom(cfg, a); err != nil {
 		return err
 	}
 
-	sec, err := cfg.NewSection("whitelist")
-	if err != nil {
+	if err := cfg.SaveTo(filePath); err != nil {
 		return err
 	}
 
-	for pubKey, noteName := range a.Whitelist {
-		_, err := sec.NewKey(pubKey, noteName)
-		if err != nil {
-			logger.Sugar.Errorf("写入白名单失败: %v", err)
-		}
+	a.mu.RLock()
+	whitelistCopy := make(map[string]string, len(a.Whitelist))
+	for k, v := range a.Whitelist {
+		whitelistCopy[k] = v
 	}
+	a.mu.RUnlock()
 
-	// 2. 保存到指定路径
-	return cfg.SaveTo(filePath)
+	return SaveWhitelist(WhiteListPath, whitelistCopy)
 }
 
 type AppConfigDTO struct {

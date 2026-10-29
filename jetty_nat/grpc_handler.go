@@ -251,7 +251,7 @@ var pubKProbe = &pubKeyProbeMgr{
 
 // JettyPubConnect todo:加入公钥发包寻找的方法 JettyPubConnect IncomingConnect(已有)
 func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.JettyPubConnectRequest) (*jetty_grpc.JettyPubConnectRespown, error) {
-	logger.Sugar.Infof("收到公钥连接请求: %s -> %s", r.FormPubkey, r.ToPubKey)
+	logger.Sugar.Infof("收到公钥连接请求:UUID:%s | %s -> %s", r.UUID, r.FormPubkey, r.ToPubKey)
 	if r.ToPubKey == "" {
 		return nil, errors.New("ToPubKey 为空")
 	}
@@ -266,6 +266,7 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 		Addr:       r.Addr,
 		Time:       r.Time,
 	}) {
+		logger.Sugar.Infof("丢去重复请求: %s", r.UUID)
 		return nil, errors.New("重复请求")
 	}
 

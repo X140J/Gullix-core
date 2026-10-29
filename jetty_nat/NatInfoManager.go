@@ -300,7 +300,6 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 		},
 	}
 
-	//todo:这个注册方法存在重新连接后开启控制流失败的 issue
 	ch := make(chan error, 1)
 	err = info.startControlStream(ch)
 	if err != nil {
@@ -324,7 +323,6 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 		return info, err
 	}
 
-	// todo: 将唯一认证方式改为公钥
 	err = info.checkInfo()
 	if err != nil {
 		return info, err
