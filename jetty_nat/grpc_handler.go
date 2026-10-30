@@ -155,10 +155,10 @@ func (j *jettyControlServer) DoTunMode(ctx context.Context, r *jetty_grpc.BaseRe
 
 // StartTunMode todo:自动找到可做的路由，防止路由冲突
 func (j *jettyControlServer) StartTunMode(ctx context.Context,
-	r *jetty_grpc.DateStreamRespown) (*jetty_grpc.BaseRespown, error) {
+	r *jetty_grpc.DateStreamRespown) (*jetty_grpc.StartTunModeRespown, error) {
 
 	if !NatInfoMgr.Config.Tun.On {
-		return &jetty_grpc.BaseRespown{Success: false, Message: "服务端未开启 tun"}, nil
+		return nil, errors.New("未开启TUN模式")
 	}
 
 	info := j.info
@@ -167,13 +167,13 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 
 	ip, err := pool.Acquire(clientID)
 	if err != nil {
-		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
+		return nil, err
 	}
 
 	stream, err := j.info.GetDataStream(r.Id)
 	if err != nil {
 		pool.Release(clientID)
-		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
+		return nil, err
 	}
 
 	cidr := NatInfoMgr.Config.Tun.IPPool
@@ -184,13 +184,13 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	if err != nil {
 		pool.Release(clientID)
 		cancel2()
-		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, nil
+		return nil, err
 	}
 	ipAddr := ip.String()
 	err = tun.AddHost(ipAddr, clientID)
 	if err != nil {
 		cancel2()
-		return &jetty_grpc.BaseRespown{Success: false, Message: err.Error()}, err
+		return nil, err
 	}
 	logger.Sugar.Infof("已添加解析 %s -> %s", clientID, ipAddr)
 	SendNewCoreMsgCh(CoreMsg{Level: 0, Msg: fmt.Sprintf("已添加解析 %s -> %s", clientID, ipAddr)})
@@ -215,17 +215,14 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	logger.Sugar.Infof("客户端 %s 已分配虚拟 IP: %s", clientID, ip)
 
 	info.SetTun(Tun{
-		tunAddr: ip.String(),
+		tunAddr: ipAddr,
 		dev:     &dev,
 		stream:  stream,
 		ctx:     ctx2,
 		cancel:  cancel2,
 	})
 
-	return &jetty_grpc.BaseRespown{
-		Success: true,
-		Message: ip.String(),
-	}, nil
+	return &jetty_grpc.StartTunModeRespown{PeerAddr: ipAddr, GateAddr: gateway}, nil
 }
 
 type pubKeyProbe struct {

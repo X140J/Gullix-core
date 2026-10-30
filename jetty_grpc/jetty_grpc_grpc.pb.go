@@ -46,7 +46,7 @@ type ControlServiceClient interface {
 	GetConnections(ctx context.Context, in *Null, opts ...grpc.CallOption) (*GetConnectionsRespown, error)
 	GetForwardServers(ctx context.Context, in *Null, opts ...grpc.CallOption) (*GetForwardServersRespown, error)
 	DoTunMode(ctx context.Context, in *BaseRespown, opts ...grpc.CallOption) (*BaseRespown, error)
-	StartTunMode(ctx context.Context, in *DateStreamRespown, opts ...grpc.CallOption) (*BaseRespown, error)
+	StartTunMode(ctx context.Context, in *DateStreamRespown, opts ...grpc.CallOption) (*StartTunModeRespown, error)
 	JettyPubConnect(ctx context.Context, in *JettyPubConnectRequest, opts ...grpc.CallOption) (*JettyPubConnectRespown, error)
 	TunnelStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ControlMsg, ControlMsg], error)
 }
@@ -149,9 +149,9 @@ func (c *controlServiceClient) DoTunMode(ctx context.Context, in *BaseRespown, o
 	return out, nil
 }
 
-func (c *controlServiceClient) StartTunMode(ctx context.Context, in *DateStreamRespown, opts ...grpc.CallOption) (*BaseRespown, error) {
+func (c *controlServiceClient) StartTunMode(ctx context.Context, in *DateStreamRespown, opts ...grpc.CallOption) (*StartTunModeRespown, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(BaseRespown)
+	out := new(StartTunModeRespown)
 	err := c.cc.Invoke(ctx, ControlService_StartTunMode_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -195,7 +195,7 @@ type ControlServiceServer interface {
 	GetConnections(context.Context, *Null) (*GetConnectionsRespown, error)
 	GetForwardServers(context.Context, *Null) (*GetForwardServersRespown, error)
 	DoTunMode(context.Context, *BaseRespown) (*BaseRespown, error)
-	StartTunMode(context.Context, *DateStreamRespown) (*BaseRespown, error)
+	StartTunMode(context.Context, *DateStreamRespown) (*StartTunModeRespown, error)
 	JettyPubConnect(context.Context, *JettyPubConnectRequest) (*JettyPubConnectRespown, error)
 	TunnelStream(grpc.BidiStreamingServer[ControlMsg, ControlMsg]) error
 	mustEmbedUnimplementedControlServiceServer()
@@ -235,7 +235,7 @@ func (UnimplementedControlServiceServer) GetForwardServers(context.Context, *Nul
 func (UnimplementedControlServiceServer) DoTunMode(context.Context, *BaseRespown) (*BaseRespown, error) {
 	return nil, status.Error(codes.Unimplemented, "method DoTunMode not implemented")
 }
-func (UnimplementedControlServiceServer) StartTunMode(context.Context, *DateStreamRespown) (*BaseRespown, error) {
+func (UnimplementedControlServiceServer) StartTunMode(context.Context, *DateStreamRespown) (*StartTunModeRespown, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartTunMode not implemented")
 }
 func (UnimplementedControlServiceServer) JettyPubConnect(context.Context, *JettyPubConnectRequest) (*JettyPubConnectRespown, error) {

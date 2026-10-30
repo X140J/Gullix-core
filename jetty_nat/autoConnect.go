@@ -23,6 +23,7 @@ const autoConnTemplate = `# Jetty 自动连接列表
 // LoadAutoConnKeys 从 autoconn 文件读取公钥列表
 // 只取每行的第一个字段（或 = 左边的部分），备注/空白均忽略
 // 文件不存在时会创建带注释头的模板文件，并返回 nil
+// todo:支持进行 ip:addr 的直连方法
 func LoadAutoConnKeys(filePath string) []string {
 	data, err := os.ReadFile(filePath)
 	if err != nil {

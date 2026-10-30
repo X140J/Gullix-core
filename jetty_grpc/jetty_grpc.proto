@@ -85,6 +85,11 @@ message JettyPubConnectRespown {
   string Addr = 1;
 }
 
+message StartTunModeRespown {
+  string PeerAddr = 1;
+  string GateAddr = 2;
+}
+
 service ControlService {
   rpc SendCommand(ControlMsg) returns (ControlMsg);
   rpc Test(BaseRespown) returns (BaseRespown);
@@ -95,7 +100,7 @@ service ControlService {
   rpc GetConnections(Null) returns (GetConnectionsRespown);
   rpc GetForwardServers(Null) returns (GetForwardServersRespown);
   rpc DoTunMode(BaseRespown) returns (BaseRespown);
-  rpc StartTunMode(DateStreamRespown) returns (BaseRespown);
+  rpc StartTunMode(DateStreamRespown) returns (StartTunModeRespown);
   rpc JettyPubConnect(JettyPubConnectRequest) returns (JettyPubConnectRespown);
   rpc TunnelStream(stream ControlMsg) returns (stream ControlMsg);
 }

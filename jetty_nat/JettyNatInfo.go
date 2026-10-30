@@ -514,12 +514,8 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 		cancel()
 		return err
 	}
-	if !ipResp.Success {
-		cancel()
-		return fmt.Errorf("服务端拒绝: %s", ipResp.Message)
-	}
 
-	clientIP := ipResp.Message
+	clientIP := ipResp.PeerAddr
 	if clientIP == "" {
 		cancel()
 		return fmt.Errorf("服务端未返回虚拟 IP")
@@ -532,7 +528,7 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 		return fmt.Errorf("创建 TUN 失败: %w", err)
 	}
 	logger.Sugar.Infof("已在 %s 开启 tun", clientIP)
-	hostIP := NatInfoMgr.Config.Tun.Gateway
+	hostIP := ipResp.GateAddr
 	err = tun.AddHost(hostIP, info.Name)
 	if err != nil {
 		cancel()
