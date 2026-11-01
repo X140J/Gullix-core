@@ -887,8 +887,12 @@ func (x *JettyPubConnectRespown) GetAddr() string {
 
 type StartTunModeRespown struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	PeerAddr      string                 `protobuf:"bytes,1,opt,name=PeerAddr,proto3" json:"PeerAddr,omitempty"`
-	GateAddr      string                 `protobuf:"bytes,2,opt,name=GateAddr,proto3" json:"GateAddr,omitempty"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	NetworkID     string                 `protobuf:"bytes,2,opt,name=NetworkID,proto3" json:"NetworkID,omitempty"`
+	CIDR          string                 `protobuf:"bytes,3,opt,name=CIDR,proto3" json:"CIDR,omitempty"`
+	Gateway       string                 `protobuf:"bytes,4,opt,name=Gateway,proto3" json:"Gateway,omitempty"`
+	VirtualIP     string                 `protobuf:"bytes,5,opt,name=VirtualIP,proto3" json:"VirtualIP,omitempty"`
+	LeaseID       string                 `protobuf:"bytes,6,opt,name=LeaseID,proto3" json:"LeaseID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -923,16 +927,44 @@ func (*StartTunModeRespown) Descriptor() ([]byte, []int) {
 	return file_jetty_grpc_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *StartTunModeRespown) GetPeerAddr() string {
+func (x *StartTunModeRespown) GetText() string {
 	if x != nil {
-		return x.PeerAddr
+		return x.Text
 	}
 	return ""
 }
 
-func (x *StartTunModeRespown) GetGateAddr() string {
+func (x *StartTunModeRespown) GetNetworkID() string {
 	if x != nil {
-		return x.GateAddr
+		return x.NetworkID
+	}
+	return ""
+}
+
+func (x *StartTunModeRespown) GetCIDR() string {
+	if x != nil {
+		return x.CIDR
+	}
+	return ""
+}
+
+func (x *StartTunModeRespown) GetGateway() string {
+	if x != nil {
+		return x.Gateway
+	}
+	return ""
+}
+
+func (x *StartTunModeRespown) GetVirtualIP() string {
+	if x != nil {
+		return x.VirtualIP
+	}
+	return ""
+}
+
+func (x *StartTunModeRespown) GetLeaseID() string {
+	if x != nil {
+		return x.LeaseID
 	}
 	return ""
 }
@@ -1002,10 +1034,14 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\x04Addr\x18\x04 \x01(\tR\x04Addr\x12\x12\n" +
 	"\x04Time\x18\x05 \x01(\tR\x04Time\",\n" +
 	"\x16JettyPubConnectRespown\x12\x12\n" +
-	"\x04Addr\x18\x01 \x01(\tR\x04Addr\"M\n" +
-	"\x13StartTunModeRespown\x12\x1a\n" +
-	"\bPeerAddr\x18\x01 \x01(\tR\bPeerAddr\x12\x1a\n" +
-	"\bGateAddr\x18\x02 \x01(\tR\bGateAddr2\xf3\x06\n" +
+	"\x04Addr\x18\x01 \x01(\tR\x04Addr\"\xad\x01\n" +
+	"\x13StartTunModeRespown\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1c\n" +
+	"\tNetworkID\x18\x02 \x01(\tR\tNetworkID\x12\x12\n" +
+	"\x04CIDR\x18\x03 \x01(\tR\x04CIDR\x12\x18\n" +
+	"\aGateway\x18\x04 \x01(\tR\aGateway\x12\x1c\n" +
+	"\tVirtualIP\x18\x05 \x01(\tR\tVirtualIP\x12\x18\n" +
+	"\aLeaseID\x18\x06 \x01(\tR\aLeaseID2\xf3\x06\n" +
 	"\x0eControlService\x129\n" +
 	"\vSendCommand\x12\x14.JettyNat.ControlMsg\x1a\x14.JettyNat.ControlMsg\x124\n" +
 	"\x04Test\x12\x15.JettyNat.BaseRespown\x1a\x15.JettyNat.BaseRespown\x12;\n" +

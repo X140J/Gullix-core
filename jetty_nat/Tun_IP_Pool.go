@@ -158,3 +158,217 @@ func getOrCreateServerTun(ctx context.Context, gateway, cidr string) (tun.Device
 	})
 	return serverTun, serverTunErr
 }
+
+// FindAvailableIPPool 从 supernetCIDR 中选择一个不冲突的子网，
+// 并创建对应的 IPPool。
+//
+// 例如：
+//
+//	supernetCIDR = "10.240.0.0/16"
+//	poolPrefix   = 24
+//
+// 可能返回：
+//
+//	CIDR    = "10.240.3.0/24"
+//	Gateway = "10.240.3.1"
+//
+// occupied 用于传入已经被其他 Overlay 网络占用的网段。
+// 例如已有：10.240.1.0/24、10.240.2.0/24。
+func FindAvailableIPPool(
+	supernetCIDR string,
+	poolPrefix int,
+	occupied []*net.IPNet,
+) (pool *IPPool, cidr string, gateway net.IP, err error) {
+	_, supernet, err := net.ParseCIDR(supernetCIDR)
+	if err != nil {
+		return nil, "", nil, fmt.Errorf("解析超级网段失败: %w", err)
+	}
+
+	baseIP := supernet.IP.To4()
+	if baseIP == nil {
+		return nil, "", nil, fmt.Errorf("只支持 IPv4 网段")
+	}
+
+	basePrefix, bits := supernet.Mask.Size()
+	if bits != 32 {
+		return nil, "", nil, fmt.Errorf("只支持 IPv4 网段")
+	}
+
+	if poolPrefix < basePrefix {
+		return nil, "", nil, fmt.Errorf(
+			"子网前缀 /%d 不能小于超级网段前缀 /%d",
+			poolPrefix,
+			basePrefix,
+		)
+	}
+
+	// /30 只能提供两个可用主机地址，实际组网不建议继续缩小。
+	if poolPrefix > 30 {
+		return nil, "", nil, fmt.Errorf(
+			"子网前缀 /%d 太小，建议使用 /30 或更大的地址空间",
+			poolPrefix,
+		)
+	}
+
+	// 防止错误配置导致一次扫描过多候选子网。
+	if poolPrefix-basePrefix > 20 {
+		return nil, "", nil, fmt.Errorf(
+			"候选子网数量过大: /%d -> /%d",
+			basePrefix,
+			poolPrefix,
+		)
+	}
+
+	localNetworks, err := getLocalIPv4Networks()
+	if err != nil {
+		return nil, "", nil, fmt.Errorf("读取本机网卡网段失败: %w", err)
+	}
+
+	// 本机网卡网段和调用方传入的已占用网段都需要排除。
+	usedNetworks := make([]*net.IPNet, 0, len(localNetworks)+len(occupied))
+	usedNetworks = append(usedNetworks, localNetworks...)
+
+	for _, network := range occupied {
+		if network == nil {
+			continue
+		}
+		usedNetworks = append(usedNetworks, network)
+	}
+
+	networkCount := 1 << uint(poolPrefix-basePrefix)
+
+	// 例如 /24 的步长是 256 个 IPv4 地址。
+	addressStep := uint32(1) << uint(32-poolPrefix)
+	baseNumber := ipv4ToUint32(baseIP)
+
+	for i := 0; i < networkCount; i++ {
+		candidateNumber := baseNumber + uint32(i)*addressStep
+		candidateIP := uint32ToIPv4(candidateNumber)
+
+		candidate := &net.IPNet{
+			IP:   candidateIP,
+			Mask: net.CIDRMask(poolPrefix, 32),
+		}
+
+		if overlapsAnyNetwork(candidate, usedNetworks) {
+			continue
+		}
+
+		// 约定子网第一个可用地址作为虚拟网关。
+		// 例如 10.240.3.0/24 -> 10.240.3.1。
+		gatewayNumber := candidateNumber + 1
+		gateway = uint32ToIPv4(gatewayNumber)
+
+		cidr = candidate.String()
+
+		pool, err = NewIPPool(cidr, gateway.String())
+		if err != nil {
+			// 当前候选网段不符合 IPPool 约束，继续尝试下一个。
+			continue
+		}
+
+		return pool, cidr, gateway, nil
+	}
+
+	return nil, "", nil, fmt.Errorf(
+		"在 %s 中没有找到可用的 /%d 子网",
+		supernetCIDR,
+		poolPrefix,
+	)
+}
+
+// getLocalIPv4Networks 获取本机网卡已经使用的 IPv4 网段。
+// 注意：它读取的是网卡地址，不是完整的操作系统路由表。
+func getLocalIPv4Networks() ([]*net.IPNet, error) {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+
+	var networks []*net.IPNet
+
+	for _, iface := range interfaces {
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+
+		for _, addr := range addrs {
+			switch value := addr.(type) {
+			case *net.IPNet:
+				ip := value.IP.To4()
+				if ip == nil {
+					continue
+				}
+
+				ones, bits := value.Mask.Size()
+				if bits != 32 {
+					continue
+				}
+
+				networks = append(networks, &net.IPNet{
+					IP:   ip.Mask(net.CIDRMask(ones, 32)),
+					Mask: net.CIDRMask(ones, 32),
+				})
+
+			case *net.IPAddr:
+				ip := value.IP.To4()
+				if ip == nil {
+					continue
+				}
+
+				// 没有掩码信息时，按单个地址处理。
+				networks = append(networks, &net.IPNet{
+					IP:   ip,
+					Mask: net.CIDRMask(32, 32),
+				})
+			}
+		}
+	}
+
+	return networks, nil
+}
+
+// overlapsAnyNetwork 判断 candidate 是否和已有网段重叠。
+func overlapsAnyNetwork(candidate *net.IPNet, networks []*net.IPNet) bool {
+	for _, network := range networks {
+		if network == nil {
+			continue
+		}
+
+		if cidrOverlap(candidate, network) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// cidrOverlap 判断两个 CIDR 是否重叠。
+func cidrOverlap(a, b *net.IPNet) bool {
+	aIP := a.IP.To4()
+	bIP := b.IP.To4()
+
+	if aIP == nil || bIP == nil {
+		return false
+	}
+
+	return a.Contains(bIP) || b.Contains(aIP)
+}
+
+func ipv4ToUint32(ip net.IP) uint32 {
+	ip = ip.To4()
+	return uint32(ip[0])<<24 |
+		uint32(ip[1])<<16 |
+		uint32(ip[2])<<8 |
+		uint32(ip[3])
+}
+
+func uint32ToIPv4(value uint32) net.IP {
+	return net.IPv4(
+		byte(value>>24),
+		byte(value>>16),
+		byte(value>>8),
+		byte(value),
+	).To4()
+}

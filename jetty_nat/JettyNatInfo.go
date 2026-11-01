@@ -498,8 +498,7 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 	if !resp.Success {
 		return errors.New("未同时开启 tun 模式")
 	}
-
-	cidr := NatInfoMgr.Config.Tun.IPPool
+	PeerName := info.GetName()
 
 	stream, u, err := info.OpenDataStream()
 	if err != nil {
@@ -515,27 +514,29 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 		return err
 	}
 
-	clientIP := ipResp.PeerAddr
+	clientIP := ipResp.VirtualIP
 	if clientIP == "" {
 		cancel()
 		return fmt.Errorf("服务端未返回虚拟 IP")
 	}
 	logger.Sugar.Infof("从服务端获得虚拟 IP: %s", clientIP)
 
-	dev, err := tun.OpenTun(ctx2, info.Name, clientIP, cidr)
+	dev, err := tun.OpenTun(ctx2, PeerName, clientIP, ipResp.CIDR)
 	if err != nil {
 		cancel()
 		return fmt.Errorf("创建 TUN 失败: %w", err)
 	}
 	logger.Sugar.Infof("已在 %s 开启 tun", clientIP)
-	hostIP := ipResp.GateAddr
-	err = tun.AddHost(hostIP, info.Name)
+	hostIP := ipResp.Gateway
+
+	_ = tun.RemoveHost(PeerName)
+	err = tun.AddHost(hostIP, PeerName)
 	if err != nil {
 		cancel()
 		return err
 	}
-	logger.Sugar.Infof("已添加解析 %s -> %s", info.Name, hostIP)
-	SendNewCoreMsgCh(CoreMsg{Level: 0, Msg: fmt.Sprintf("已添加解析 %s -> %s", info.Name, hostIP)})
+	logger.Sugar.Infof("已添加解析 %s -> %s", PeerName, hostIP)
+	SendNewCoreMsgCh(CoreMsg{Level: 0, Msg: fmt.Sprintf("已添加解析 %s -> %s", PeerName, hostIP)})
 
 	go func() {
 		if err := tunnel.Pipe(ctx2, dev, stream); err != nil {
@@ -546,8 +547,8 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 	go func() {
 		<-ctx2.Done()
 		_ = dev.Close()
-		_ = tun.RemoveHost(info.Name)
-		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", info.Name)})
+		_ = tun.RemoveHost(PeerName)
+		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", PeerName)})
 	}()
 
 	info.SetTun(Tun{

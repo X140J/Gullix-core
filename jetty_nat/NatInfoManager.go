@@ -53,20 +53,14 @@ func GetManager() *NatInfoManager {
 }
 
 func CreatManager(config *AppConfig) (*NatInfoManager, error) {
-	pool, err := NewIPPool(config.Tun.IPPool, config.Tun.Gateway)
-	if err != nil {
-		logger.Sugar.Error(err)
-		return nil, err
-	}
-
 	var m = &NatInfoManager{
 		Config:        config,
 		jetty:         make(map[string]*Info),
 		ForwardServer: make(map[string]*ForwardServer),
-		TunIPPool:     pool,
+		TunIPPool:     []*IPPool{},
 	}
 	SetManager(m)
-	err = m.init()
+	err := m.init()
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +73,7 @@ type NatInfoManager struct {
 	Config        *AppConfig
 	jetty         map[string]*Info
 	ForwardServer map[string]*ForwardServer
-	TunIPPool     *IPPool
+	TunIPPool     []*IPPool
 	CurrentSpeed  CurrentSpeed
 	Cancel        context.CancelFunc
 	Ctx           context.Context
@@ -411,4 +405,10 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 		cancel()
 		return errors.New(fmt.Sprintf("已停止"))
 	}
+}
+
+func (m *NatInfoManager) AddIPPool(pool *IPPool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.TunIPPool = append(m.TunIPPool, pool)
 }

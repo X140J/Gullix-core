@@ -86,8 +86,12 @@ message JettyPubConnectRespown {
 }
 
 message StartTunModeRespown {
-  string PeerAddr = 1;
-  string GateAddr = 2;
+  string text = 1;
+  string NetworkID = 2;
+  string CIDR = 3;
+  string Gateway = 4;
+  string VirtualIP = 5;
+  string LeaseID = 6;
 }
 
 service ControlService {

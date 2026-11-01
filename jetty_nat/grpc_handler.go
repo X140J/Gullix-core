@@ -162,8 +162,20 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	}
 
 	info := j.info
-	pool := NatInfoMgr.TunIPPool
-	clientID := info.Name
+	supernetCIDR := "10.240.0.0/16"
+	poolPrefix := 24
+	NatInfoMgr.mu.Lock()
+	var occupied []*net.IPNet
+	for _, v := range NatInfoMgr.TunIPPool {
+		occupied = append(occupied, v.subnet)
+	}
+	NatInfoMgr.mu.Unlock()
+
+	pool, cidr, gateway, err := FindAvailableIPPool(supernetCIDR, poolPrefix, occupied)
+	if err != nil {
+		return nil, errors.New("IPPool创建失败")
+	}
+	clientID := info.GetName()
 
 	ip, err := pool.Acquire(clientID)
 	if err != nil {
@@ -176,11 +188,8 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		return nil, err
 	}
 
-	cidr := NatInfoMgr.Config.Tun.IPPool
-	gateway := NatInfoMgr.Config.Tun.Gateway
-
 	ctx2, cancel2 := context.WithCancel(NatInfoMgr.Ctx)
-	dev, err := getOrCreateServerTun(ctx2, gateway, cidr)
+	dev, err := getOrCreateServerTun(ctx2, gateway.String(), cidr)
 	if err != nil {
 		pool.Release(clientID)
 		cancel2()
@@ -214,6 +223,7 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 
 	logger.Sugar.Infof("客户端 %s 已分配虚拟 IP: %s", clientID, ip)
 
+	NatInfoMgr.AddIPPool(pool)
 	info.SetTun(Tun{
 		tunAddr: ipAddr,
 		dev:     &dev,
@@ -222,7 +232,11 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		cancel:  cancel2,
 	})
 
-	return &jetty_grpc.StartTunModeRespown{PeerAddr: ipAddr, GateAddr: gateway}, nil
+	return &jetty_grpc.StartTunModeRespown{
+		CIDR:      cidr,
+		Gateway:   gateway.String(),
+		VirtualIP: ipAddr,
+	}, nil
 }
 
 type pubKeyProbe struct {
