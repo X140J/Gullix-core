@@ -4,6 +4,8 @@ import (
 	"context"
 	"core/logger"
 	"core/tui"
+	"fmt"
+	"os"
 	"sync"
 )
 
@@ -15,6 +17,7 @@ func main() {
 	err := tui.StartBash(ctx, &wg, cancel)
 	if err != nil {
 		logger.Sugar.Warnf("开启tui失败 %s", err)
+		_, _ = fmt.Fprintf(os.Stderr, "Gullix TUI 启动失败：%s\n请确认核心服务已启动，并检查配置中的 CoreGRPCAddr。\n", err)
 		return
 	}
 }

@@ -15,8 +15,6 @@ type bashMrg struct {
 	client core_grpc.CoreEngineClient
 }
 
-var bash *bashMrg
-
 func (m *bashMrg) DirectConnect(addr string) error {
 	if err := isValidAddr(addr); err != nil {
 		return err
@@ -48,6 +46,9 @@ func (m *bashMrg) GetInfoConnections(name string) ([]string, error) {
 	infoConnections, err := m.client.GetInfoConnections(m.ctx, &core_grpc.GetInfoByNameRequest{Name: name})
 	if err != nil {
 		return nil, err
+	}
+	if infoConnections == nil {
+		return nil, fmt.Errorf("核心服务返回空响应")
 	}
 
 	return infoConnections.List, nil
