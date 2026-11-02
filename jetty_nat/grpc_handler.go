@@ -141,12 +141,13 @@ func (j *jettyControlServer) GetConnections(context.Context, *jetty_grpc.Null) (
 }
 
 func (j *jettyControlServer) DoTunMode(ctx context.Context, r *jetty_grpc.BaseRespown) (*jetty_grpc.BaseRespown, error) {
-	logger.Sugar.Infof("双方tun开关: %v %v", r.Success, NatInfoMgr.Config.Tun.On)
-
-	if !r.Success {
+	if r == nil {
 		return &jetty_grpc.BaseRespown{Success: false}, nil
 	}
-	if !NatInfoMgr.Config.Tun.On {
+
+	logger.Sugar.Infof("双方tun开关: %v %v", r.Success, NatInfoMgr.Config.Tun.On)
+
+	if !r.Success || !NatInfoMgr.Config.Tun.On {
 		return &jetty_grpc.BaseRespown{Success: false}, nil
 	}
 
@@ -164,6 +165,9 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	info := j.info
 	supernetCIDR := "10.240.0.0/16"
 	poolPrefix := 24
+
+	NatInfoMgr.tunMu.Lock()
+	defer NatInfoMgr.tunMu.Unlock()
 
 	pool, cidr, gateway, err := FindAvailableIPPool(supernetCIDR, poolPrefix, NatInfoMgr.GetOccupiedIP())
 	if err != nil {
@@ -193,7 +197,9 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	_ = tun.RemoveHost(clientID)
 	err = tun.AddHost(ipAddr, clientID)
 	if err != nil {
+		pool.Release(clientID)
 		cancel2()
+		_ = tun.RemoveHost(clientID)
 		return nil, err
 	}
 	logger.Sugar.Infof("已添加解析 %s -> %s", clientID, ipAddr)

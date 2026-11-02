@@ -52,6 +52,9 @@ type Info struct {
 	activeTime  time.Duration
 	Forwards    map[string]*Forward
 
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	mu          sync.Mutex
 	reconnectMu sync.Mutex
 }
@@ -490,7 +493,7 @@ func (info *Info) Reconnect() error {
 
 // StartTunMode 和用户开启一个网段的组网
 func (info *Info) StartTunMode(ctx context.Context) error {
-	resp, err := info.grpcClient.DoTunMode(context.Background(),
+	resp, err := info.grpcClient.DoTunMode(ctx,
 		&jetty_grpc.BaseRespown{Success: NatInfoMgr.Config.Tun.On})
 	if err != nil {
 		return err
@@ -499,6 +502,9 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 		return errors.New("未同时开启 tun 模式")
 	}
 	PeerName := info.GetName()
+
+	NatInfoMgr.tunMu.Lock()
+	defer NatInfoMgr.tunMu.Unlock()
 
 	stream, u, err := info.OpenDataStream()
 	if err != nil {

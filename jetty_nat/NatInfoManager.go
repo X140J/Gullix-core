@@ -81,7 +81,9 @@ type NatInfoManager struct {
 
 	Cancel context.CancelFunc
 	Ctx    context.Context
-	mu     sync.Mutex
+
+	mu    sync.Mutex
+	tunMu sync.Mutex
 }
 
 func (m *NatInfoManager) GetByName(name string) (*Info, bool) {
@@ -282,8 +284,10 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 		}
 	}()
 
+	ctx, cancel := context.WithCancel(m.Ctx)
 	remoteAddr := conn.RemoteAddr()
 	remoteID := remoteAddr.String()
+
 	info = &Info{
 		Name:        remoteID,
 		Addr:        remoteAddr,
@@ -296,6 +300,9 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 			DataStream: make(map[uint64]*quic.Stream),
 			WaitStream: make(map[uint64]chan *quic.Stream),
 		},
+
+		ctx:    ctx,
+		cancel: cancel,
 	}
 
 	ch := make(chan error, 1)
@@ -338,6 +345,26 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 		his := ExtractToHistory(info)
 		if err := his.SaveHistoryToTmpJSON(); err != nil {
 			logger.Sugar.Error(err)
+		}
+	}()
+
+	go func() {
+		if m.Config.Tun.On {
+			resp, err := info.grpcClient.DoTunMode(info.ctx, &jetty_grpc.BaseRespown{Success: m.Config.Tun.On})
+			if err != nil {
+				return
+			}
+			if resp == nil {
+				return
+			}
+
+			if resp.Success {
+				err := info.StartTunMode(info.ctx)
+				if err != nil {
+					logger.Sugar.Warnf("自动开启组网失败 %s", err)
+					return
+				}
+			}
 		}
 	}()
 
