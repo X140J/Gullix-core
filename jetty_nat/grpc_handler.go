@@ -164,14 +164,8 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	info := j.info
 	supernetCIDR := "10.240.0.0/16"
 	poolPrefix := 24
-	NatInfoMgr.mu.Lock()
-	var occupied []*net.IPNet
-	for _, v := range NatInfoMgr.TunIPPool {
-		occupied = append(occupied, v.subnet)
-	}
-	NatInfoMgr.mu.Unlock()
 
-	pool, cidr, gateway, err := FindAvailableIPPool(supernetCIDR, poolPrefix, occupied)
+	pool, cidr, gateway, err := FindAvailableIPPool(supernetCIDR, poolPrefix, NatInfoMgr.GetOccupiedIP())
 	if err != nil {
 		return nil, errors.New("IPPool创建失败")
 	}
@@ -189,13 +183,14 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	}
 
 	ctx2, cancel2 := context.WithCancel(NatInfoMgr.Ctx)
-	dev, err := getOrCreateServerTun(ctx2, gateway.String(), cidr)
+	dev, err := tun.OpenTun(ctx2, info.Name, gateway.String(), cidr)
 	if err != nil {
 		pool.Release(clientID)
 		cancel2()
 		return nil, err
 	}
 	ipAddr := ip.String()
+	_ = tun.RemoveHost(clientID)
 	err = tun.AddHost(ipAddr, clientID)
 	if err != nil {
 		cancel2()
@@ -214,16 +209,14 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	go func() {
 		<-ctx3.Done()
 		pool.Release(clientID)
-		err := tun.RemoveHost(clientID)
-		if err != nil {
-			logger.Sugar.Warnf("RemoveHost err: %s", err)
-		}
+		_ = tun.RemoveHost(clientID)
 		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", clientID)})
 	}()
 
 	logger.Sugar.Infof("客户端 %s 已分配虚拟 IP: %s", clientID, ip)
 
 	NatInfoMgr.AddIPPool(pool)
+	NatInfoMgr.AddOccupiedIP(ctx3, pool.subnet)
 	info.SetTun(Tun{
 		tunAddr: ipAddr,
 		dev:     &dev,

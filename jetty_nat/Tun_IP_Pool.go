@@ -141,21 +141,13 @@ func incIP(ip net.IP) {
 	}
 }
 
-var (
-	serverTunOnce sync.Once
-	serverTun     tun.Device
-	serverTunErr  error
-)
-
 func getOrCreateServerTun(ctx context.Context, gateway, cidr string) (tun.Device, error) {
-	serverTunOnce.Do(func() {
-		serverTun, serverTunErr = tun.OpenTun(
-			ctx,
-			"jetty-server",
-			gateway,
-			cidr,
-		)
-	})
+	serverTun, serverTunErr := tun.OpenTun(
+		ctx,
+		"jetty-server",
+		gateway,
+		cidr,
+	)
 	return serverTun, serverTunErr
 }
 

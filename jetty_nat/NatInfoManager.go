@@ -71,13 +71,17 @@ func CreatManager(config *AppConfig) (*NatInfoManager, error) {
 type NatInfoManager struct {
 	QUICTransport *quic.Transport
 	Config        *AppConfig
-	jetty         map[string]*Info
+
+	jetty map[string]*Info
+
 	ForwardServer map[string]*ForwardServer
 	TunIPPool     []*IPPool
+	OccupiedIP    []*net.IPNet
 	CurrentSpeed  CurrentSpeed
-	Cancel        context.CancelFunc
-	Ctx           context.Context
-	mu            sync.Mutex
+
+	Cancel context.CancelFunc
+	Ctx    context.Context
+	mu     sync.Mutex
 }
 
 func (m *NatInfoManager) GetByName(name string) (*Info, bool) {
@@ -411,4 +415,45 @@ func (m *NatInfoManager) AddIPPool(pool *IPPool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.TunIPPool = append(m.TunIPPool, pool)
+}
+
+func (m *NatInfoManager) AddOccupiedIP(ctx context.Context, ipNet *net.IPNet) {
+	m.mu.Lock()
+	m.OccupiedIP = append(m.OccupiedIP, ipNet)
+	m.mu.Unlock()
+
+	go func() {
+		<-ctx.Done()
+		m.RemoveOccupiedIP(ipNet)
+	}()
+}
+
+func (m *NatInfoManager) RemoveOccupiedIP(ipNet *net.IPNet) bool {
+	if ipNet == nil {
+		return false
+	}
+
+	target := ipNet.String()
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	for i, current := range m.OccupiedIP {
+		if current == nil || current.String() != target {
+			continue
+		}
+
+		copy(m.OccupiedIP[i:], m.OccupiedIP[i+1:])
+		m.OccupiedIP[len(m.OccupiedIP)-1] = nil
+		m.OccupiedIP = m.OccupiedIP[:len(m.OccupiedIP)-1]
+		return true
+	}
+
+	return false
+}
+
+func (m *NatInfoManager) GetOccupiedIP() []*net.IPNet {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.OccupiedIP
 }

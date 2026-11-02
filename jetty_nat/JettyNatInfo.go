@@ -488,7 +488,7 @@ func (info *Info) Reconnect() error {
 	return nil
 }
 
-// StartTunMode todo:多人组网
+// StartTunMode 和用户开启一个网段的组网
 func (info *Info) StartTunMode(ctx context.Context) error {
 	resp, err := info.grpcClient.DoTunMode(context.Background(),
 		&jetty_grpc.BaseRespown{Success: NatInfoMgr.Config.Tun.On})
@@ -551,6 +551,13 @@ func (info *Info) StartTunMode(ctx context.Context) error {
 		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", PeerName)})
 	}()
 
+	_, ipNet, err := net.ParseCIDR(ipResp.CIDR)
+	if err != nil {
+		cancel()
+		return err
+	}
+
+	NatInfoMgr.AddOccupiedIP(ctx2, ipNet)
 	info.SetTun(Tun{
 		tunAddr: clientIP,
 		dev:     &dev,
