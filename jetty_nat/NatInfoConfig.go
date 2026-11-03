@@ -24,7 +24,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"core/logger"
@@ -128,34 +127,8 @@ func (m *NatInfoManager) init() error {
 
 	if cfg.Lighthouse.AutoConnect {
 		go func() {
-			var wg sync.WaitGroup
-			ipaddr := cfg.Lighthouse.Addr
-			logger.Sugar.Infof("开始自动连接服务:%s", ipaddr)
-			addr, err := net.ResolveUDPAddr("udp", ipaddr)
-			if err != nil {
-				logger.Sugar.Warnf("解析udp addr失败:%s，跳过自动连接", err)
-				return
-			}
-
-			err = m.DirectConnect(addr)
-			if err != nil {
-				logger.Sugar.Warnf("自动连接服务失败:%s", err)
-				return
-			}
-			keys := LoadAutoConnKeys(autoConnPath)
-			for n := range keys {
-				k := keys[n]
-
-				wg.Go(func() {
-					err := m.ToPubKeyConnect(k)
-					if err != nil {
-						logger.Sugar.Warnf("自动公钥连接 %s 失败: %s", k, err)
-					}
-				})
-
-			}
-			wg.Wait()
-			logger.Sugar.Infof("已完成自动连接")
+			targets := append([]string{cfg.Lighthouse.Addr}, LoadAutoConnKeys(autoConnPath)...)
+			autoConnectTargets(m.Ctx, targets, m.DirectConnect, m.ToPubKeyConnect)
 		}()
 	}
 
