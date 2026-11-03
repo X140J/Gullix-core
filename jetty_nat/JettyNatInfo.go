@@ -492,7 +492,9 @@ func (info *Info) Reconnect() error {
 }
 
 // StartTunMode 和用户开启一个网段的组网
-func (info *Info) StartTunMode(ctx context.Context) error {
+func (info *Info) StartTunMode() error {
+	ctx := info.ctx
+
 	resp, err := info.grpcClient.DoTunMode(ctx,
 		&jetty_grpc.BaseRespown{Success: NatInfoMgr.Config.Tun.On})
 	if err != nil {

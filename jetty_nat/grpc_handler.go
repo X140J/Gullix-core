@@ -186,7 +186,7 @@ func (j *jettyControlServer) StartTunMode(ctx context.Context,
 		return nil, err
 	}
 
-	ctx2, cancel2 := context.WithCancel(NatInfoMgr.Ctx)
+	ctx2, cancel2 := context.WithCancel(info.ctx)
 	dev, err := tun.OpenTun(ctx2, info.Name, gateway.String(), cidr)
 	if err != nil {
 		pool.Release(clientID)

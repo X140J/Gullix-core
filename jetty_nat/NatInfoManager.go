@@ -359,7 +359,7 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 			}
 
 			if resp.Success {
-				err := info.StartTunMode(info.ctx)
+				err := info.StartTunMode()
 				if err != nil {
 					logger.Sugar.Warnf("自动开启组网失败 %s", err)
 					return

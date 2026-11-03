@@ -655,7 +655,7 @@ func (s *CoreGrpcServer) StartTunMode(ctx context.Context, m *core_grpc.GetInfoB
 		return &core_grpc.BaseResponse{Success: false, Message: "未知目标"}, errors.New("未知目标")
 	}
 	logger.Sugar.Infof("将与%s开启TUN模式", info.Name)
-	err := info.StartTunMode(CoreManager.Ctx)
+	err := info.StartTunMode()
 	if err != nil {
 		return &core_grpc.BaseResponse{Success: false, Message: err.Error()}, err
 	}
