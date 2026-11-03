@@ -22,6 +22,7 @@ import (
 	JettyNat "core/jetty_nat"
 	"core/load"
 	"core/logger"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -29,25 +30,39 @@ import (
 
 func main() {
 	logger.InitLogger("logs/core.log", true)
+	err := run()
+	if err != nil {
+		logger.Sugar.Errorf("核心启动或运行失败: %v", err)
+		_, _ = fmt.Fprintf(os.Stderr, "Gullix 核心启动或运行失败：%v\n", err)
+		logger.Sync()
+		os.Exit(1)
+	}
+	logger.Sync()
+}
 
+func run() (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.Sugar.Errorf("核心引擎发生致命崩溃 (Panic): %v", r)
+			err = fmt.Errorf("核心引擎发生致命崩溃 (Panic): %v", r)
 		}
 		if m := JettyNat.GetManager(); m != nil {
 			m.Cancel()
+			if m.QUICTransport != nil {
+				_ = m.QUICTransport.Close()
+			}
 		}
 		logger.Sugar.Info("核心引擎已停止")
 	}()
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	wg, err := load.Load(ctx, cancel)
 	if err != nil {
-		logger.Sugar.Errorf("核心启动失败: %v", err)
-		logger.Sugar.Fatal(err)
+		return err
 	}
 
 	select {
@@ -63,5 +78,5 @@ func main() {
 		m.Cancel()
 	}
 	wg.Wait()
-	os.Exit(0)
+	return nil
 }

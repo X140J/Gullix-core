@@ -5,6 +5,7 @@ import (
 	JettyNat "core/jetty_nat"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 
@@ -64,7 +65,7 @@ func StartGRPCServer(ctx context.Context, wg *sync.WaitGroup, core *JettyNat.Nat
 	lis, err := net.Listen("tcp", addr)
 	if err != nil {
 		logger.Sugar.Errorf("监听地址失败 %s: %v", addr, err)
-		return err
+		return fmt.Errorf("gRPC 监听 %s 失败: %w", addr, err)
 	}
 
 	grpcServer := grpc.NewServer(
@@ -77,17 +78,18 @@ func StartGRPCServer(ctx context.Context, wg *sync.WaitGroup, core *JettyNat.Nat
 
 	core_grpc.RegisterCoreEngineServer(grpcServer, &CoreGrpcServer{coreMgr: core})
 
-	logger.Sugar.Infof("核心 gRPC 监听引擎已启动 (安全模式)，正在监听: %s", addr)
+	logger.Sugar.Infof("核心 gRPC 监听引擎已启动 (安全模式)，正在监听: %s", lis.Addr())
 	wg.Go(func() {
 		<-ctx.Done()
 		grpcServer.GracefulStop()
 		logger.Sugar.Infof("核心 gRPC 监听引擎已退出，Addr: %s", addr)
 	})
 
-	if err := grpcServer.Serve(lis); err != nil {
-		logger.Sugar.Errorf("gRPC 服务器异常退出: %v", err)
-		return err
-	}
+	go func() {
+		if err := grpcServer.Serve(lis); err != nil {
+			logger.Sugar.Errorf("gRPC 服务器异常退出 (%s): %v", lis.Addr(), err)
+		}
+	}()
 	return nil
 }
 

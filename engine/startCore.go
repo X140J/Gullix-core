@@ -31,7 +31,7 @@ func StopCoreEngine() {
 func StartCoreEngine() error {
 	logger.Sugar.Info("正在启动核心网络引擎...")
 
-	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.ConfigPath)
+	appCfg, err := JettyNat.LoadConfig(JettyNat.ConfigPath)
 	if err != nil {
 		return err
 	}

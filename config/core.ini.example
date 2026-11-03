@@ -1,19 +1,18 @@
 ; Gullix-core 配置模板
 ;
-; 使用方式：复制为 config/core.ini 后按需修改。
-;   cp config/core.ini.example config/core.ini
+; 使用方式：初始化程序生成密钥并填写名称后写入 config/core.ini。
 ;
 ; 重要：config/core.ini 已在 .gitignore 中，禁止提交到版本库。
-; 首次启动时，PublicKey / PrivateKey / PassKey 若为空会被自动生成并写回本文件。
+; 核心启动只读取并校验配置，不会生成文件或密钥；模板不可直接用于启动。
 
 FirstTime = true
 
 [KeyConfig]
-; 节点身份密钥（Ed25519）。留空则首次启动自动生成。
+; 节点身份密钥（Ed25519）；初始化程序负责生成。
 PublicKey  =
 PrivateKey  =
 ; 本地 IPC 通信密钥：调用 127.0.0.1 上的 HTTPS / gRPC 接口时必须携带。
-; 留空则首次启动自动生成（服务端密钥为空时会拒绝启动监听）。
+; 初始化程序负责生成；留空会拒绝启动监听。
 PassKey    =
 
 [CommonConfig]
@@ -44,5 +43,4 @@ IPPool      = 192.168.90.0/24
 Gateway     = 192.168.90.1
 CopyNetWork = false
 
-; 白名单：格式为 "公钥 = 备注"，仅在 WhiteListMode = true 时生效
-[whitelist]
+; 白名单存放在单独的 config/whitelist 文件中；启用白名单模式时必须提供该文件。

@@ -2,64 +2,36 @@ package load
 
 import (
 	"context"
-	"core/auth"
 	"core/engine"
 	JettyNat "core/jetty_nat"
 	"core/logger"
+	"fmt"
 	"sync"
 )
 
 func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, err error) {
-	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.ConfigPath)
+	appCfg, err := JettyNat.LoadConfig(JettyNat.ConfigPath)
 	if err != nil {
-		logger.Sugar.Error("加载/创建配置文件失败:", err)
+		logger.Sugar.Error("加载配置文件失败:", err)
 		return nil, err
 	}
-
-	if appCfg.Key.PublicKey == "" || appCfg.Key.PrivateKey == "" {
-		pubKey, privKey, err := auth.GenerateKeyPair()
-		if err != nil {
-			return nil, err
-		}
-		appCfg.Key.PublicKey = pubKey
-		appCfg.Key.PrivateKey = privKey
-		if err := appCfg.SaveConfig(JettyNat.ConfigPath); err != nil {
-			logger.Sugar.Error("保存密钥到配置文件失败:", err)
-			return nil, err
-		}
-	}
-
-	// 本地 IPC 通信密钥不能为空：为空等同于把核心接口对本机所有进程敞开
-	if appCfg.Key.PassKey == "" {
-		passKey, err := auth.GeneratePassKey()
-		if err != nil {
-			logger.Sugar.Error("生成通信密钥失败:", err)
-			return nil, err
-		}
-		appCfg.Key.PassKey = passKey
-		if err := appCfg.SaveConfig(JettyNat.ConfigPath); err != nil {
-			logger.Sugar.Error("保存通信密钥到配置文件失败:", err)
-			return nil, err
-		}
-		logger.Sugar.Infof("已自动生成本地通信密钥并写入 %s", JettyNat.ConfigPath)
-	}
-
-	engine.SetPassKey(appCfg.Key.PassKey)
 
 	m, err := JettyNat.CreatManager(appCfg)
 	if err != nil {
-		logger.Sugar.Error("创建核心管理器失败:", err)
-		return nil, err
+		return nil, fmt.Errorf("网络引擎启动失败: %w", err)
 	}
 
-	engine.InitEngine(m)
 	var wg sync.WaitGroup
-	go func() {
-		err := engine.StartGRPCServer(ctx, &wg, m, appCfg.Common.CoreGRPCAddr)
-		if err != nil {
-			logger.Sugar.Warnf("开启GRPC服务失败: %s", err)
+	engine.SetPassKey(appCfg.Key.PassKey)
+	if err := engine.StartGRPCServer(ctx, &wg, m, appCfg.Common.CoreGRPCAddr); err != nil {
+		m.Cancel()
+		if m.QUICTransport != nil {
+			_ = m.QUICTransport.Close()
 		}
-	}()
+		JettyNat.SetManager(nil)
+		return nil, fmt.Errorf("核心控制接口启动失败: %w", err)
+	}
+	engine.InitEngine(m)
 
-	return &wg, err
+	return &wg, nil
 }

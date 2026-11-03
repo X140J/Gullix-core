@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,17 +33,11 @@ const autoConnTemplate = `# Jetty 自动连接列表
 
 // LoadAutoConnKeys 从 autoconn 文件读取公钥和地址列表，保留原始目标顺序。
 // 只取每行的第一个字段（或 = 左边的部分），备注/空白均忽略
-// 文件不存在时会创建带注释头的模板文件，并返回 nil
+// 文件不存在时视为没有可选目标，不创建模板。
 func LoadAutoConnKeys(filePath string) []string {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			// 首次运行：初始化模板文件
-			if initErr := initAutoConnFile(filePath); initErr != nil {
-				logger.Sugar.Warnf("初始化 autoconn 文件失败 (%s): %v", filePath, initErr)
-			} else {
-				logger.Sugar.Infof("autoconn 文件不存在，已创建模板: %s", filePath)
-			}
 			return nil
 		}
 		logger.Sugar.Errorf("读取 autoconn 文件失败 (%s): %v", filePath, err)
@@ -168,19 +161,4 @@ func validateAutoConnAddr(target string) error {
 		return fmt.Errorf("端口必须是 1 到 65535 的数字")
 	}
 	return nil
-}
-
-// initAutoConnFile 创建目录并写入模板文件（原子写）
-func initAutoConnFile(filePath string) error {
-	dir := filepath.Dir(filePath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-
-	// 先写临时文件再 rename，防止写一半进程被杀留下半个文件
-	tmpPath := filePath + ".tmp"
-	if err := os.WriteFile(tmpPath, []byte(autoConnTemplate), 0644); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, filePath)
 }

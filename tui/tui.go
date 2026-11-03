@@ -176,9 +176,9 @@ func StartBash(ctx context.Context, wg *sync.WaitGroup, cancel context.CancelFun
 			cancel()
 		}
 	}
-	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.ConfigPath)
+	appCfg, err := JettyNat.LoadConfig(JettyNat.ConfigPath)
 	if err != nil {
-		logger.Sugar.Error("Failed to load or create config:", err)
+		logger.Sugar.Error("Failed to load config:", err)
 		return err
 	}
 	tlsConfig := &tls.Config{

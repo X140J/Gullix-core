@@ -1,0 +1,53 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	pb "core/core_grpc"
+)
+
+func TestFormatConnectionListUsesCompactTable(t *testing.T) {
+	got := formatConnectionList([]*pb.InfoDTO{
+		{Name: "node-a", Addr: "192.168.1.10:9000", Status: "connected", ForwardNum: 2},
+		{Name: "node-b", Addr: "10.0.0.2:9000", Status: "offline"},
+	})
+
+	for _, want := range []string{"Connections (2)", "Status", "Name", "Address", "Forwards", "Online", "Offline", "node-a", "node-b", "2"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("formatted connection list missing %q: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "Name:") || strings.Contains(got, "Addr:") {
+		t.Fatalf("formatted connection list still uses verbose fields: %q", got)
+	}
+}
+
+func TestMashStatusPanelUsesReadableLabels(t *testing.T) {
+	got := MashStatusPanel(coreStatus{
+		alive:      true,
+		connectNum: 3,
+		forwardNum: 2,
+		speed:      currentSpeed{Up: 1024, Down: 2048},
+	})
+
+	for _, want := range []string{"Core Status", "Online", "Connections", "Port Forwards", "Upload", "Download", "1.00 KB/s", "2.00 KB/s"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("status panel missing %q: %q", want, got)
+		}
+	}
+}
+
+func TestFormatForwardEventIsReadable(t *testing.T) {
+	got := formatForwardEvent("Started", &pb.ForwardDTO{
+		Name:       "web",
+		Proto:      "tcp",
+		LAddr:      "127.0.0.1:8080",
+		RAddr:      "10.0.0.2:8080",
+		TargetName: "node-b",
+	})
+	want := "Forward Started · web · TCP · 127.0.0.1:8080 -> 10.0.0.2:8080 · Target node-b"
+	if got != want {
+		t.Fatalf("unexpected forward event: got %q want %q", got, want)
+	}
+}

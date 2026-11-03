@@ -19,12 +19,11 @@ package JettyNat
 
 import (
 	"crypto/tls"
+	"errors"
 	"os"
-	"path/filepath"
 	"sync"
 
 	"core/core_grpc"
-	"core/logger"
 
 	"github.com/quic-go/quic-go"
 	"gopkg.in/ini.v1"
@@ -85,8 +84,8 @@ type ForwardConfig struct {
 	ForwardPath string `ini:"ForwardPath"`
 }
 
-// LoadOrCreateConfig 尝试加载 ini 文件；如果不存在，则创建并写入默认值
-func LoadOrCreateConfig(filePath string) (*AppConfig, error) {
+// LoadConfig 只读取、检查已有配置，不创建文件、目录或密钥。
+func LoadConfig(filePath string) (*AppConfig, error) {
 	defaultConfig := &AppConfig{
 		Common: CommonConfig{
 			DaemonAddr:   "127.0.0.1:6700",
@@ -112,45 +111,51 @@ func LoadOrCreateConfig(filePath string) (*AppConfig, error) {
 		Whitelist: make(map[string]string),
 	}
 
-	Dir := filepath.Dir(filePath)
-	if err := os.MkdirAll(Dir, 0755); err != nil {
-		logger.Sugar.Info("[ERROR] [LOG] create log directory failed:", err)
-		return nil, err
-	}
-
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		logger.Sugar.Infof("配置文件 %s 不存在，正在创建默认配置...", filePath)
-		cfg := ini.Empty()
-		err := ini.ReflectFrom(cfg, defaultConfig)
-		if err != nil {
-			return nil, err
-		}
-		err = cfg.SaveTo(filePath)
-		if err != nil {
-			return nil, err
-		}
-		return defaultConfig, nil
-	}
-
-	// 3. 如果文件存在，直接读取并映射到结构体
-	cfg, err := ini.Load(filePath)
+	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return nil, err
+		code := "CONFIG_READ"
+		if errors.Is(err, os.ErrNotExist) {
+			code = "CONFIG_MISSING"
+		}
+		return nil, &ConfigError{Code: code, Path: filePath, Message: "配置文件不存在或无法读取；请先初始化或恢复配置", Cause: err}
 	}
-
-	err = cfg.MapTo(defaultConfig)
+	cfg, err := ini.Load(data)
 	if err != nil {
+		// INI 库的错误可能携带原始行（含私钥），不可回传。
+		return nil, &ConfigError{Code: "CONFIG_PARSE", Path: filePath, Message: "INI 解析失败，请检查节名和键值格式"}
+	}
+	if err := cfg.StrictMapTo(defaultConfig); err != nil {
+		return nil, &ConfigError{Code: "CONFIG_PARSE", Path: filePath, Message: "配置解析失败，请检查布尔值和字段类型"}
+	}
+	if err := defaultConfig.Validate(); err != nil {
+		var configErr *ConfigError
+		if errors.As(err, &configErr) {
+			configErr.Path = filePath
+		}
 		return nil, err
 	}
 
 	whitelist, err := LoadWhitelist(WhiteListPath)
 	if err != nil {
-		logger.Sugar.Errorf("加载白名单失败 (%s): %v", WhiteListPath, err)
+		if !errors.Is(err, os.ErrNotExist) || defaultConfig.Common.WhiteListMode {
+			return nil, &ConfigError{Code: "CONFIG_READ", Path: WhiteListPath, Field: "CommonConfig.WhiteListMode", Message: "白名单无法读取；开启白名单模式时必须提供独立白名单文件", Cause: err}
+		}
 		whitelist = make(map[string]string)
 	}
 	defaultConfig.Whitelist = whitelist
+	if defaultConfig.Forward.On {
+		if _, err := loadForwardRules(defaultConfig.Forward.ForwardPath); err != nil {
+			return nil, err
+		}
+	}
 
 	return defaultConfig, nil
+}
+
+// LoadOrCreateConfig 保留旧调用方兼容性；不再创建配置。
+// Deprecated: use LoadConfig.
+func LoadOrCreateConfig(filePath string) (*AppConfig, error) {
+	return LoadConfig(filePath)
 }
 
 // SaveConfig 将当前内存中的配置结构体重新写回 ini 文件

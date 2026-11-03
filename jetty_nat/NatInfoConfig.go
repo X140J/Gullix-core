@@ -19,11 +19,8 @@ package JettyNat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net"
-	"os"
-	"path/filepath"
 	"time"
 
 	"core/logger"
@@ -69,41 +66,14 @@ func (m *NatInfoManager) init() error {
 	go HandleQuicListener(m.Ctx, listener)
 
 	if cfg.Forward.On {
-		forwardDir := filepath.Dir(cfg.Forward.ForwardPath)
-		if err := os.MkdirAll(forwardDir, 0755); err != nil {
-			logger.Sugar.Error("创建转发规则目录失败:", err)
+		rules, err := loadForwardRules(cfg.Forward.ForwardPath)
+		if err != nil {
 			return err
 		}
-
-		data, err := os.ReadFile(cfg.Forward.ForwardPath)
-		if err == nil && len(data) > 0 {
-			var savedForwards map[string]*ForwardServer
-
-			if err := json.Unmarshal(data, &savedForwards); err != nil {
-				logger.Sugar.Errorf("解析本地转发规则(JSON)失败: %v", err)
-			} else {
-				validCount := 0
-
-				m.mu.Lock()
-				if m.ForwardServer == nil {
-					m.ForwardServer = make(map[string]*ForwardServer)
-				}
-
-				for name, f := range savedForwards {
-					// 仅做最基础的合法性校验 (在内存中纳秒级完成)
-					_, _, splitErr := net.SplitHostPort(f.LAddr)
-					if splitErr != nil {
-						logger.Sugar.Warnf("跳过损坏的规则 [%s]: %v", name, splitErr)
-						continue
-					}
-					m.ForwardServer[name] = f
-					validCount++
-				}
-				m.mu.Unlock()
-
-				logger.Sugar.Infof("核心启动: 恢复了 %d 条转发规则", validCount)
-			}
-		}
+		m.mu.Lock()
+		m.ForwardServer = rules
+		m.mu.Unlock()
+		logger.Sugar.Infof("核心启动: 恢复了 %d 条转发规则", len(rules))
 	}
 
 	// 速度监控协程 (保持不变)
@@ -152,9 +122,9 @@ func (m *NatInfoManager) GetUDPConn(addr *net.UDPAddr) (*net.UDPConn, error) {
 
 // FlushConfig 刷新内存中的config
 func (m *NatInfoManager) FlushConfig() error {
-	appCfg, err := LoadOrCreateConfig(ConfigPath)
+	appCfg, err := LoadConfig(ConfigPath)
 	if err != nil {
-		logger.Sugar.Error("加载/创建配置文件失败:", err)
+		logger.Sugar.Error("加载配置文件失败:", err)
 		return err
 	}
 	m.mu.Lock()

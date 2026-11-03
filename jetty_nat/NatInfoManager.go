@@ -53,15 +53,26 @@ func GetManager() *NatInfoManager {
 }
 
 func CreatManager(config *AppConfig) (*NatInfoManager, error) {
+	if err := config.Validate(); err != nil {
+		return nil, err
+	}
 	var m = &NatInfoManager{
 		Config:        config,
 		jetty:         make(map[string]*Info),
 		ForwardServer: make(map[string]*ForwardServer),
 		TunIPPool:     []*IPPool{},
 	}
+	previous := GetManager()
 	SetManager(m)
 	err := m.init()
 	if err != nil {
+		if m.Cancel != nil {
+			m.Cancel()
+		}
+		if m.QUICTransport != nil {
+			_ = m.QUICTransport.Close()
+		}
+		SetManager(previous)
 		return nil, err
 	}
 
