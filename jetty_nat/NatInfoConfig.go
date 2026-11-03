@@ -20,6 +20,7 @@ package JettyNat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -44,7 +45,7 @@ func (m *NatInfoManager) init() error {
 
 	name := cfg.Common.Name
 	if name == "null" || name == "" {
-		logger.Sugar.Warnln("名称为空！")
+		return errors.New("用户名称为空！")
 	}
 
 	UDPAddr, err := net.ResolveUDPAddr("udp", "0.0.0.0:"+listenPort)

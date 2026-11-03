@@ -10,7 +10,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/paularlott/cli/tui"
@@ -65,7 +64,7 @@ func cloneInfos(infos []*pb.InfoDTO) []*pb.InfoDTO {
 
 // newStatusUpdater coalesces high-frequency speed events into at most one
 // panel redraw per interval, avoiding visible flicker on busy connections.
-func newStatusUpdater(ctx context.Context, panel *tui.Panel, uiMu *sync.Mutex, active func() bool) (func(string), func()) {
+func newStatusUpdater(ctx context.Context, panel *tui.Panel, gate *uiGate) (func(string), func()) {
 	updates := make(chan string, 1)
 	stop := make(chan struct{})
 	done := make(chan struct{})
@@ -84,14 +83,12 @@ func newStatusUpdater(ctx context.Context, panel *tui.Panel, uiMu *sync.Mutex, a
 				dirty = true
 			case <-ticker.C:
 				if dirty {
-					if uiMu != nil {
-						uiMu.Lock()
-					}
-					if active == nil || active() {
+					if gate != nil {
+						gate.do(ctx, func() {
+							panel.SetContent(latest)
+						})
+					} else {
 						panel.SetContent(latest)
-					}
-					if uiMu != nil {
-						uiMu.Unlock()
 					}
 					dirty = false
 				}
@@ -181,7 +178,7 @@ func StartBash(ctx context.Context, wg *sync.WaitGroup, cancel context.CancelFun
 	}
 	appCfg, err := JettyNat.LoadOrCreateConfig(JettyNat.ConfigPath)
 	if err != nil {
-		logger.Sugar.Error("加载/创建配置文件失败:", err)
+		logger.Sugar.Error("Failed to load or create config:", err)
 		return err
 	}
 	tlsConfig := &tls.Config{
@@ -197,7 +194,7 @@ func StartBash(ctx context.Context, wg *sync.WaitGroup, cancel context.CancelFun
 		grpc.WithBlock(),
 	)
 	if err != nil {
-		return fmt.Errorf("连接核心服务 %q 失败: %w", appCfg.Common.CoreGRPCAddr, err)
+		return fmt.Errorf("Failed to connect to core service %q: %w", appCfg.Common.CoreGRPCAddr, err)
 	}
 	defer conn.Close()
 	client := pb.NewCoreEngineClient(conn)
@@ -223,23 +220,21 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	var connection connections
 	var refreshMu sync.Mutex
 	var commandWG sync.WaitGroup
-	var uiMu sync.Mutex
+
 	var listPanel *tui.Panel
 	var statusPanel *tui.Panel
 	var stopRefreshUpdater = func() {}
 	var stopStatusUpdater = func() {}
 	var sub *subscriber
 	var eventDone <-chan struct{}
-	var uiActive atomic.Bool
-	uiActive.Store(true)
-	uiCtx, uiCancel := context.WithCancel(context.Background())
+	gate := newUIGate()
+	uiCtx, uiCancel := context.WithCancel(ctx)
+	runCtx, runCancel := context.WithCancel(ctx)
 	var shutdownOnce sync.Once
 	shutdown := func() {
 		shutdownOnce.Do(func() {
-			uiMu.Lock()
-			uiActive.Store(false)
-			uiMu.Unlock()
 			uiCancel()
+			gate.stop()
 			if cancel != nil {
 				cancel()
 			}
@@ -247,11 +242,13 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			stopRefreshUpdater()
 			if sub != nil {
 				sub.Stop()
+				sub.Wait()
 			}
 			commandWG.Wait()
 			if eventDone != nil {
 				<-eventDone
 			}
+			runCancel()
 			// Exit only after every asynchronous writer has stopped. The TUI
 			// library can then restore the alternate screen without late redraws.
 			t.Exit()
@@ -264,20 +261,14 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 		client: client,
 	}
 	uiMessage := func(role tui.MessageRole, content string) {
-		if !uiActive.Load() {
-			return
-		}
-		uiMu.Lock()
-		defer uiMu.Unlock()
-		if !uiActive.Load() {
-			return
-		}
-		t.AddMessage(role, content)
+		gate.do(uiCtx, func() {
+			t.AddMessage(role, content)
+		})
 	}
 
 	t = tui.New(tui.Config{
-		StatusLeft:  "Gullix 控制台",
-		StatusRight: "Ctrl+C 退出",
+		StatusLeft:  "Gullix Console",
+		StatusRight: "Ctrl+C Quit",
 		OnInterrupt: func() {
 			shutdown()
 		},
@@ -287,11 +278,11 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 		Commands: []*tui.Command{
 			{
 				Name:        "connect",
-				Description: "连接节点，例如: /connect 192.168.1.2:9000",
+				Description: "Connect to a node, e.g. /connect 192.168.1.2:9000",
 				Handler: func(input string) {
 					err := manager.DirectConnect(input)
 					if err != nil {
-						uiMessage(tui.RoleSystem, fmt.Sprintf("连接失败 : %s", err))
+						uiMessage(tui.RoleSystem, fmt.Sprintf("Connection failed: %s", err))
 						return
 					}
 				},
@@ -299,24 +290,24 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 
 			{
 				Name:        "disconnect",
-				Description: "断开节点，例如: /disconnect <名称>",
+				Description: "Disconnect a node, e.g. /disconnect <name>",
 				Handler: func(args string) {
 					err := manager.DisConnect(args)
 					if err != nil {
-						uiMessage(tui.RoleSystem, fmt.Sprintf("断开连接失败: %s", err))
+						uiMessage(tui.RoleSystem, fmt.Sprintf("Disconnect failed: %s", err))
 						return
 					}
-					uiMessage(tui.RoleSystem, fmt.Sprintf("已发起断开: %s", args))
+					uiMessage(tui.RoleSystem, fmt.Sprintf("Disconnect requested: %s", args))
 				},
 			},
 
 			{
 				Name:        "link",
-				Description: "通过节点建立连接，例如: /link <来源> <目标>",
+				Description: "Connect two nodes, e.g. /link <source> <target>",
 				Handler: func(args string) {
 					s := strings.Fields(args)
 					if len(s) < 2 {
-						uiMessage(tui.RoleSystem, "用法: /link <来源> <目标>")
+						uiMessage(tui.RoleSystem, "Usage: /link <source> <target>")
 						return
 					}
 					commandWG.Add(1)
@@ -324,54 +315,54 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 						defer commandWG.Done()
 						err := manager.JettyConnect(from, target)
 						if err != nil {
-							uiMessage(tui.RoleSystem, fmt.Sprintf("建立连接失败: %s", err))
+							uiMessage(tui.RoleSystem, fmt.Sprintf("Link failed: %s", err))
 							return
 						}
-						uiMessage(tui.RoleSystem, fmt.Sprintf("已发起连接: %s -> %s", from, target))
+						uiMessage(tui.RoleSystem, fmt.Sprintf("Link requested: %s -> %s", from, target))
 					}(s[0], s[1])
 				},
 			},
 
 			{
 				Name:        "remove",
-				Description: "断开并删除节点，例如: /remove <名称>",
+				Description: "Disconnect and remove a node, e.g. /remove <name>",
 				Handler: func(args string) {
 					err := manager.RemoveConnect(args)
 					if err != nil {
 						uiMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
 						return
 					}
-					uiMessage(tui.RoleSystem, fmt.Sprintf("已发起删除: %s", args))
+					uiMessage(tui.RoleSystem, fmt.Sprintf("Removal requested: %s", args))
 					refreshPanel()
 				},
 			},
 
 			{
 				Name:        "peers",
-				Description: "查看节点的下级连接，例如: /peers <名称>",
+				Description: "List a node's peers, e.g. /peers <name>",
 				Handler: func(args string) {
 					s, err := manager.GetInfoConnections(args)
 					if err != nil {
-						uiMessage(tui.RoleSystem, fmt.Sprintf("失败: %v", err))
+						uiMessage(tui.RoleSystem, fmt.Sprintf("Request failed: %v", err))
 						return
 					}
 
 					if len(s) == 0 {
-						uiMessage(tui.RoleSystem, "该节点没有下级连接")
+						uiMessage(tui.RoleSystem, "This node has no peers")
 						return
 					}
-					uiMessage(tui.RoleSystem, fmt.Sprintf("下级连接 (%d): %s", len(s), strings.Join(s, "、")))
+					uiMessage(tui.RoleSystem, fmt.Sprintf("Peers (%d): %s", len(s), strings.Join(s, ", ")))
 				},
 			},
 
 			{
 				Name:        "forward",
-				Description: "添加转发: /forward <tcp|udp> <IP> <备注> <端口|端口>",
+				Description: "Add a forward: /forward <tcp|udp> <IP> <label> <port|port>",
 				Args:        []string{"udp", "tcp"},
 				Handler: func(args string) {
 					a := strings.Fields(args)
 					if len(a) < 4 {
-						uiMessage(tui.RoleSystem, "用法: /forward <tcp|udp> <IP> <备注> <端口|端口>")
+						uiMessage(tui.RoleSystem, "Usage: /forward <tcp|udp> <IP> <label> <port|port>")
 						return
 					}
 					err := manager.SetNewForwardServer(a[1], a[0], a[2], strings.Split(a[3], "|"))
@@ -379,39 +370,39 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 						uiMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
 						return
 					}
-					uiMessage(tui.RoleSystem, "添加成功")
+					uiMessage(tui.RoleSystem, "Forward added")
 				},
 			},
 
 			{
 				Name:        "tun",
-				Description: "和节点开启组网，例如: /tun <名称>",
+				Description: "Start a tunnel with a node, e.g. /tun <name>",
 				Handler: func(args string) {
 					err := manager.StartTun(args)
 					if err != nil {
-						uiMessage(tui.RoleSystem, fmt.Sprintf("组网失败: %s", err))
+						uiMessage(tui.RoleSystem, fmt.Sprintf("Tunnel failed: %s", err))
 						return
 					}
-					uiMessage(tui.RoleSystem, fmt.Sprintf("已发起组网: %s", args))
+					uiMessage(tui.RoleSystem, fmt.Sprintf("Tunnel requested: %s", args))
 				},
 			},
 
 			{
 				Name:        "pubkey",
-				Description: "使用公钥寻找连接，例如: /pubkey <公钥>",
+				Description: "Find a peer by public key, e.g. /pubkey <public-key>",
 				Args:        []string{},
 				Handler: func(args string) {
 					err := manager.ToPubKeyConnect(args)
 					if err != nil {
-						uiMessage(tui.RoleSystem, fmt.Sprintf("连接失败: %s", err))
+						uiMessage(tui.RoleSystem, fmt.Sprintf("Connection failed: %s", err))
 						return
 					}
-					uiMessage(tui.RoleSystem, "已发起公钥连接")
+					uiMessage(tui.RoleSystem, "Public-key connection requested")
 				},
 			},
 
 			{
-				Name: "exit", Description: "退出", Handler: func(_ string) {
+				Name: "exit", Description: "Quit", Handler: func(_ string) {
 					shutdown()
 				},
 			},
@@ -419,124 +410,62 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	})
 	listPanel = t.CreatePanel(tui.PanelConfig{
 		Name:       "conn-list",
-		Title:      "连接",
+		Title:      "Connections",
 		Width:      -28,
 		MinWidth:   22,
 		Scrollable: true,
 	})
 	statusPanel = t.CreatePanel(tui.PanelConfig{
 		Name:       "status",
-		Title:      "状态",
+		Title:      "Status",
 		Width:      -30,
 		MinWidth:   15,
 		Scrollable: false,
 	})
 
 	refreshPanel = func() {
-		if !uiActive.Load() {
-			return
-		}
 		refreshMu.Lock()
 		defer refreshMu.Unlock()
-
-		if !uiActive.Load() {
-			return
-		}
 		if p := listPanel; p != nil {
 			refreshCtx, refreshCancel := context.WithTimeout(grpcCtx, 5*time.Second)
 			defer refreshCancel()
 			peers, err := client.GetAllConnections(refreshCtx, nil)
 			if err != nil {
 				logger.Sugar.Warnf("GetAllConnections ERROR:%s", err)
-				uiMessage(tui.RoleSystem, fmt.Sprintf("刷新连接列表失败: %s", err))
+				uiMessage(tui.RoleSystem, fmt.Sprintf("Failed to refresh connections: %s", err))
 				return
 			}
 			if peers == nil {
 				logger.Sugar.Warn("GetAllConnections returned nil response")
-				uiMessage(tui.RoleSystem, "刷新连接列表失败: 核心服务返回空响应")
+				uiMessage(tui.RoleSystem, "Failed to refresh connections: core returned an empty response")
 				return
 			}
 			connection.refreshConnection(peers.List)
-			if !uiActive.Load() {
-				return
-			}
-			uiMu.Lock()
-			if uiActive.Load() {
+			gate.do(uiCtx, func() {
 				p.SetContent(formatConnectionList(connection.snapshot()))
-			}
-			uiMu.Unlock()
+			})
 		}
 	}
 	refeshStatusPanel = func(s string) {
-		if !uiActive.Load() {
-			return
-		}
 		p := t.Panel("status")
 		if p == nil {
 			return
 		}
-		uiMu.Lock()
-		defer uiMu.Unlock()
-		if uiActive.Load() {
+		gate.do(uiCtx, func() {
 			p.SetContent(s)
-		}
+		})
 	}
-	defer cleanupTerminal(os.Stdout)
-	runDone := make(chan error, 1)
-	go func() {
-		runDone <- t.Run(ctx)
-	}()
-
-	// Wait until Run has entered the alternate screen. Adding panels before
-	// Run causes the library to redraw onto the user's normal terminal.
-	for {
-		width, height := t.TerminalSize()
-		if width >= 10 && height >= 5 {
-			// TerminalSize is updated before the dependency's first draw. Keep
-			// it stable for a short interval so panels attach inside alt-screen.
-			stableSince := time.Now()
-			stableWidth, stableHeight := width, height
-			for time.Since(stableSince) < 50*time.Millisecond {
-				select {
-				case err := <-runDone:
-					return err
-				case <-ctx.Done():
-					shutdown()
-					return <-runDone
-				case <-time.After(10 * time.Millisecond):
-				}
-				currentWidth, currentHeight := t.TerminalSize()
-				if currentWidth != stableWidth || currentHeight != stableHeight {
-					stableSince = time.Now()
-					stableWidth, stableHeight = currentWidth, currentHeight
-				}
-			}
-			break
-		}
-		select {
-		case err := <-runDone:
-			return err
-		case <-ctx.Done():
-			shutdown()
-			return <-runDone
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
-
-	if !uiActive.Load() || ctx.Err() != nil {
-		shutdown()
-		return <-runDone
-	}
-
-	// Panels are attached only after Run has entered and drawn the alternate
-	// screen. Unlike redirecting os.Stdout, this does not affect other writers.
+	// Panel attachment can draw before Run enters the alternate screen. Clear
+	// the viewport on every return, after shutdown and library restoration.
+	defer clearTerminalScreen(os.Stdout)
+	defer shutdown()
 	t.AddLeft(listPanel)
 	t.AddRight(statusPanel)
-	uiMessage(tui.RoleSystem, "输入 / 打开命令面板 · ↑↓ 选择 · Tab 补全 · Enter 执行 · Ctrl+C 退出")
+	uiMessage(tui.RoleSystem, "Type / for commands · ↑↓ navigate · Tab complete · Enter run · Ctrl+C quit")
 	refreshConnections := refreshPanel
 	refreshPanel, stopRefreshUpdater = newRefreshUpdater(ctx, refreshConnections)
 	refreshPanel()
-	statusUpdate, stopStatusUpdater = newStatusUpdater(uiCtx, statusPanel, &uiMu, uiActive.Load)
+	statusUpdate, stopStatusUpdater = newStatusUpdater(uiCtx, statusPanel, gate)
 	refeshStatusPanel = statusUpdate
 	statusUpdate(MashStatusPanel(coreStatus{
 		alive:      false,
@@ -546,28 +475,30 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	}))
 
 	sub = subscriberBroker(manager.client, grpcCtx, wg)
-	eventDone = StartEventForwarder(uiCtx, wg, t, sub, refreshPanel, refeshStatusPanel, &uiMu)
-	if !uiActive.Load() {
+	eventDone = StartEventForwarder(uiCtx, wg, t, sub, refreshPanel, refeshStatusPanel, gate)
+	if ctx.Err() != nil {
 		shutdown()
-		return <-runDone
+		return ctx.Err()
 	}
-	parentDone := make(chan struct{})
-	defer close(parentDone)
+	watchDone := make(chan struct{})
+	watchStop := make(chan struct{})
 	go func() {
+		defer close(watchDone)
 		select {
 		case <-ctx.Done():
 			shutdown()
-		case <-parentDone:
+		case <-watchStop:
 		}
 	}()
-
-	err := <-runDone
+	err := t.Run(runCtx)
+	close(watchStop)
+	<-watchDone
 	shutdown()
 	if sub != nil {
 		sub.Wait()
 	}
 	if err != nil {
-		logger.Sugar.Errorf("控制台开启失败: %s", err)
+		logger.Sugar.Errorf("Failed to start console: %s", err)
 		return err
 	}
 	return nil
@@ -579,13 +510,13 @@ func MashStatusPanel(s coreStatus) string {
 		marker = "●"
 	}
 	return fmt.Sprintf(
-		"核心状态\n"+
-			"%s 状态: %s\n\n"+
-			"连接节点  %v\n"+
-			"端口转发  %v\n"+
-			"\n实时速度\n"+
-			"↑ 上传  %s\n"+
-			"↓ 下载  %s\n",
+		"Core Status\n"+
+			"%s State: %s\n\n"+
+			"Connections  %v\n"+
+			"Port Forwards  %v\n"+
+			"\nLive Traffic\n"+
+			"↑ Upload  %s\n"+
+			"↓ Download  %s\n",
 		marker,
 		formatStatusValue(s.alive),
 		s.connectNum,
@@ -595,7 +526,7 @@ func MashStatusPanel(s coreStatus) string {
 	)
 }
 
-// FormatBytesPerSec 将字节/秒格式化为人类可读的字符串
+// FormatBytesPerSec formats bytes per second as a human-readable string.
 func FormatBytesPerSec(bps uint64) string {
 	const (
 		KB = 1024.0

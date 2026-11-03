@@ -48,7 +48,7 @@ func (m *bashMrg) GetInfoConnections(name string) ([]string, error) {
 		return nil, err
 	}
 	if infoConnections == nil {
-		return nil, fmt.Errorf("核心服务返回空响应")
+		return nil, fmt.Errorf("Core returned an empty response")
 	}
 
 	return infoConnections.List, nil
@@ -96,22 +96,22 @@ func (m *bashMrg) StartTun(name string) error {
 func isValidAddr(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return fmt.Errorf("格式错误（应为 host:port）：%w", err)
+		return fmt.Errorf("Invalid address (expected host:port): %w", err)
 	}
 	if host == "" {
-		return fmt.Errorf("主机不能为空")
+		return fmt.Errorf("Host cannot be empty")
 	}
 
-	// 允许 IP 或域名：IP 用 ParseIP，域名用基础规则检查
+	// Accept IPs and hostnames; validate each with its relevant parser.
 	if net.ParseIP(host) == nil {
 		if !isValidHostname(host) {
-			return fmt.Errorf("非法主机名：%s", host)
+			return fmt.Errorf("Invalid hostname: %s", host)
 		}
 	}
 
 	p, err := strconv.Atoi(port)
 	if err != nil || p < 1 || p > 65535 {
-		return fmt.Errorf("非法端口：%s", port)
+		return fmt.Errorf("Invalid port: %s", port)
 	}
 	return nil
 }
@@ -130,7 +130,7 @@ func isValidHostname(host string) bool {
 			if !ok {
 				return false
 			}
-			// 连字符不能在开头或结尾
+			// Hyphens cannot appear at the beginning or end.
 			if r == '-' && (i == 0 || i == len(label)-1) {
 				return false
 			}

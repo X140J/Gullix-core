@@ -129,7 +129,7 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 				return
 			}
 			if recv == nil || recv.Info == nil {
-				logger.Sugar.Warn("连接事件订阅返回空数据")
+				logger.Sugar.Warn("Connect subscription returned empty data")
 				continue
 			}
 			if recv.IsConnect {
@@ -157,7 +157,7 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 				return
 			}
 			if recv == nil || recv.Forward == nil {
-				logger.Sugar.Warn("转发事件订阅返回空数据")
+				logger.Sugar.Warn("Forward subscription returned empty data")
 				continue
 			}
 			if recv.IsStart {
@@ -193,11 +193,11 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 				continue
 			}
 			if recv == nil {
-				logger.Sugar.Warn("速度订阅返回空数据")
+				logger.Sugar.Warn("Speed subscription returned empty data")
 				continue
 			}
 			if info == nil {
-				logger.Sugar.Warn("核心状态查询返回空数据")
+				logger.Sugar.Warn("Core status query returned empty data")
 				continue
 			}
 			if !sendWithContext(streamCtx, coreStatusCh, coreStatus{
@@ -236,7 +236,7 @@ func (s *subscriber) Wait() {
 }
 
 // StartEventForwarder 启动一个 goroutine，将 JettyNat 事件转发到 TUI 消息通道
-func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, sub *subscriber, ref func(), refs func(s string), uiMu *sync.Mutex) <-chan struct{} {
+func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, sub *subscriber, ref func(), refs func(s string), gate *uiGate) <-chan struct{} {
 	done := make(chan struct{})
 	if sub == nil {
 		close(done)
@@ -260,7 +260,7 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 				if n == nil {
 					continue
 				}
-				if !sendWithContext(ctx, msgCh, tuiMessage{tui.RoleSystem, fmt.Sprintf("连接建立 · %s · %s", n.Name, n.Addr)}) {
+				if !sendWithContext(ctx, msgCh, tuiMessage{tui.RoleSystem, fmt.Sprintf("Connected · %s · %s", n.Name, n.Addr)}) {
 					return
 				}
 				ref()
@@ -271,7 +271,7 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 				if n == nil {
 					continue
 				}
-				if !sendWithContext(ctx, msgCh, tuiMessage{tui.RoleSystem, fmt.Sprintf("连接断开 · %s", n.Name)}) {
+				if !sendWithContext(ctx, msgCh, tuiMessage{tui.RoleSystem, fmt.Sprintf("Disconnected · %s", n.Name)}) {
 					return
 				}
 				ref()
@@ -279,7 +279,7 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 				if !ok {
 					return
 				}
-				if !sendWithContext(ctx, msgCh, tuiMessage{tui.RoleSystem, formatForwardEvent("启动", n)}) {
+				if !sendWithContext(ctx, msgCh, tuiMessage{tui.RoleSystem, formatForwardEvent("Started", n)}) {
 					return
 				}
 				ref()
@@ -287,7 +287,7 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 				if !ok {
 					return
 				}
-				if !sendWithContext(ctx, msgCh, tuiMessage{tui.RoleSystem, formatForwardEvent("停止", n)}) {
+				if !sendWithContext(ctx, msgCh, tuiMessage{tui.RoleSystem, formatForwardEvent("Stopped", n)}) {
 					return
 				}
 				ref()
@@ -324,14 +324,12 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 				if !ok {
 					return
 				}
-				if uiMu != nil {
-					uiMu.Lock()
-				}
-				if ctx.Err() == nil {
+				if gate != nil {
+					gate.do(ctx, func() {
+						t.AddMessage(msg.role, msg.content)
+					})
+				} else if ctx.Err() == nil {
 					t.AddMessage(msg.role, msg.content)
-				}
-				if uiMu != nil {
-					uiMu.Unlock()
 				}
 			}
 		}
