@@ -35,6 +35,7 @@ func main() {
 		logger.Sugar.Errorf("核心启动或运行失败: %v", err)
 		_, _ = fmt.Fprintf(os.Stderr, "Gullix 核心启动或运行失败：%v\n", err)
 		logger.Sync()
+		pauseOnFailure()
 		os.Exit(1)
 	}
 	logger.Sync()
