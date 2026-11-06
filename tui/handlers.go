@@ -76,6 +76,23 @@ func (m *bashMrg) SetNewForwardServer(IP string, Proto string, Notice string, Po
 	return nil
 }
 
+func (m *bashMrg) StartForwardByName(name string, fName string, Proto string, LAddr string, RAddr string, notice string) error {
+	_, err := m.client.StartForwardByName(m.ctx, &core_grpc.StartForwardRequest{
+		InfoName: name,
+		Forward: &core_grpc.ForwardDTO{
+			Name:   fName,
+			Notice: notice,
+			LAddr:  LAddr,
+			RAddr:  RAddr,
+			Proto:  Proto,
+		},
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
 func (m *bashMrg) ToPubKeyConnect(pubkey string) error {
 	_, err := m.client.ToPubKeyConnect(m.ctx, &core_grpc.ToPubKeyConnectRequest{PubKey: pubkey})
 	if err != nil {

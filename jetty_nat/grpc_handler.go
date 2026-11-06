@@ -269,6 +269,17 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 		r.Addr = j.info.Addr.String()
 	}
 
+	go func() {
+		tmp, ok := ExtractToPubKeyHistory(r)
+		if ok {
+			err := tmp.SaveHistoryToTmpJSON()
+			if err != nil {
+				logger.Sugar.Warnf("记录公钥连接请求失败: %s", err)
+				return
+			}
+		}
+	}()
+
 	if pubKProbe.SetIfAbsent(pubKeyProbe{
 		UUID:       r.UUID,
 		FormPubkey: r.FormPubkey,
@@ -353,4 +364,96 @@ func (p *pubKeyProbeMgr) SetIfAbsent(r pubKeyProbe) bool {
 		}
 	})
 	return false
+}
+
+func (f *Forward) ToJtDTO() *jetty_grpc.ForwardServer {
+	return &jetty_grpc.ForwardServer{
+		Name:  f.Name,
+		LAddr: f.Info.LAddr,
+		RAddr: f.Info.RAddr,
+		Proto: f.Info.Proto,
+	}
+}
+
+func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.ForwardRequest) (*jetty_grpc.BaseRespown, error) {
+	info := j.info
+	ctx, cancel := context.WithCancel(j.info.ctx)
+	fInfo := ForwardInfo{
+		LAddr: r.Forward.LAddr,
+		RAddr: r.Forward.RAddr,
+		Proto: r.Forward.Proto,
+	}
+	f := &Forward{
+		Target: j.info,
+		Name:   r.Forward.Name,
+		Master: true,
+		Info:   fInfo,
+		cancel: cancel,
+		ctx:    ctx,
+	}
+
+	info.mu.Lock()
+	if info.Forwards == nil {
+		info.Forwards = make(map[string]*Forward)
+	}
+	info.Forwards[f.Name] = f
+	info.mu.Unlock()
+
+	go func() {
+		<-ctx.Done()
+		f.Stop()
+
+		info.mu.Lock()
+		delete(info.Forwards, f.Name)
+		info.mu.Unlock()
+		SendNewDisForwardCh(f)
+
+	}()
+
+	if f.Info.Proto == "tcp" {
+		ln, err := net.Listen("tcp", f.Info.RAddr)
+		if err != nil {
+			return nil, err
+		}
+		go f.RunTCPMaster(j.info, ln)
+	} else if f.Info.Proto == "udp" {
+		addr, err := net.ResolveUDPAddr("udp", f.Info.RAddr)
+		if err != nil {
+			return nil, err
+		}
+		udpLn, err := net.ListenUDP("udp", addr)
+		if err != nil {
+			return nil, err
+		}
+		go f.RunUDPMaster(j.info, udpLn)
+	}
+
+	return nil, nil
+}
+
+func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.ForwardStreamRequest) (*jetty_grpc.BaseRespown, error) {
+	info := j.info
+	ctx, cancel := context.WithCancel(info.ctx)
+	fInfo := ForwardInfo{
+		LAddr: r.Forward.LAddr,
+		RAddr: r.Forward.RAddr,
+		Proto: r.Forward.Proto,
+	}
+	f := &Forward{
+		Target: info,
+		Name:   r.Forward.Name,
+		Master: true,
+		Info:   fInfo,
+		cancel: cancel,
+		ctx:    ctx,
+	}
+
+	stream, err := info.GetDataStream(r.StreamID)
+	if err != nil {
+		return nil, err
+	}
+
+	f.RunCustomer(stream)
+
+	return &jetty_grpc.BaseRespown{Success: true}, err
 }

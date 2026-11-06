@@ -670,3 +670,26 @@ func (s *CoreGrpcServer) ToPubKeyConnect(c context.Context, r *core_grpc.ToPubKe
 
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
+
+func (s *CoreGrpcServer) StartForwardByName(c context.Context, r *core_grpc.StartForwardRequest) (*core_grpc.BaseResponse, error) {
+	info, ok := s.coreMgr.GetByName(r.InfoName)
+	if !ok {
+		return nil, errors.New("未知目标")
+	}
+	f := &JettyNat.Forward{
+		Target: info,
+		Name:   r.Forward.Name,
+		Info: JettyNat.ForwardInfo{
+			LAddr: r.Forward.LAddr,
+			RAddr: r.Forward.RAddr,
+			Proto: r.Forward.Proto,
+		},
+	}
+
+	err := info.StartForward(f)
+	if err != nil {
+		return nil, err
+	}
+
+	return nil, nil
+}

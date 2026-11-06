@@ -31,6 +31,8 @@ const (
 	ControlService_StartTunMode_FullMethodName         = "/JettyNat.ControlService/StartTunMode"
 	ControlService_JettyPubConnect_FullMethodName      = "/JettyNat.ControlService/JettyPubConnect"
 	ControlService_TunnelStream_FullMethodName         = "/JettyNat.ControlService/TunnelStream"
+	ControlService_StartForward_FullMethodName         = "/JettyNat.ControlService/StartForward"
+	ControlService_ForwardStream_FullMethodName        = "/JettyNat.ControlService/ForwardStream"
 )
 
 // ControlServiceClient is the client API for ControlService service.
@@ -49,6 +51,8 @@ type ControlServiceClient interface {
 	StartTunMode(ctx context.Context, in *DateStreamRespown, opts ...grpc.CallOption) (*StartTunModeRespown, error)
 	JettyPubConnect(ctx context.Context, in *JettyPubConnectRequest, opts ...grpc.CallOption) (*JettyPubConnectRespown, error)
 	TunnelStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ControlMsg, ControlMsg], error)
+	StartForward(ctx context.Context, in *ForwardRequest, opts ...grpc.CallOption) (*BaseRespown, error)
+	ForwardStream(ctx context.Context, in *ForwardStreamRequest, opts ...grpc.CallOption) (*BaseRespown, error)
 }
 
 type controlServiceClient struct {
@@ -182,6 +186,26 @@ func (c *controlServiceClient) TunnelStream(ctx context.Context, opts ...grpc.Ca
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ControlService_TunnelStreamClient = grpc.BidiStreamingClient[ControlMsg, ControlMsg]
 
+func (c *controlServiceClient) StartForward(ctx context.Context, in *ForwardRequest, opts ...grpc.CallOption) (*BaseRespown, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseRespown)
+	err := c.cc.Invoke(ctx, ControlService_StartForward_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *controlServiceClient) ForwardStream(ctx context.Context, in *ForwardStreamRequest, opts ...grpc.CallOption) (*BaseRespown, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseRespown)
+	err := c.cc.Invoke(ctx, ControlService_ForwardStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ControlServiceServer is the server API for ControlService service.
 // All implementations must embed UnimplementedControlServiceServer
 // for forward compatibility.
@@ -198,6 +222,8 @@ type ControlServiceServer interface {
 	StartTunMode(context.Context, *DateStreamRespown) (*StartTunModeRespown, error)
 	JettyPubConnect(context.Context, *JettyPubConnectRequest) (*JettyPubConnectRespown, error)
 	TunnelStream(grpc.BidiStreamingServer[ControlMsg, ControlMsg]) error
+	StartForward(context.Context, *ForwardRequest) (*BaseRespown, error)
+	ForwardStream(context.Context, *ForwardStreamRequest) (*BaseRespown, error)
 	mustEmbedUnimplementedControlServiceServer()
 }
 
@@ -243,6 +269,12 @@ func (UnimplementedControlServiceServer) JettyPubConnect(context.Context, *Jetty
 }
 func (UnimplementedControlServiceServer) TunnelStream(grpc.BidiStreamingServer[ControlMsg, ControlMsg]) error {
 	return status.Error(codes.Unimplemented, "method TunnelStream not implemented")
+}
+func (UnimplementedControlServiceServer) StartForward(context.Context, *ForwardRequest) (*BaseRespown, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartForward not implemented")
+}
+func (UnimplementedControlServiceServer) ForwardStream(context.Context, *ForwardStreamRequest) (*BaseRespown, error) {
+	return nil, status.Error(codes.Unimplemented, "method ForwardStream not implemented")
 }
 func (UnimplementedControlServiceServer) mustEmbedUnimplementedControlServiceServer() {}
 func (UnimplementedControlServiceServer) testEmbeddedByValue()                        {}
@@ -470,6 +502,42 @@ func _ControlService_TunnelStream_Handler(srv interface{}, stream grpc.ServerStr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ControlService_TunnelStreamServer = grpc.BidiStreamingServer[ControlMsg, ControlMsg]
 
+func _ControlService_StartForward_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForwardRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).StartForward(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_StartForward_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).StartForward(ctx, req.(*ForwardRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ControlService_ForwardStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForwardStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).ForwardStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_ForwardStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).ForwardStream(ctx, req.(*ForwardStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ControlService_ServiceDesc is the grpc.ServiceDesc for ControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -520,6 +588,14 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "JettyPubConnect",
 			Handler:    _ControlService_JettyPubConnect_Handler,
+		},
+		{
+			MethodName: "StartForward",
+			Handler:    _ControlService_StartForward_Handler,
+		},
+		{
+			MethodName: "ForwardStream",
+			Handler:    _ControlService_ForwardStream_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

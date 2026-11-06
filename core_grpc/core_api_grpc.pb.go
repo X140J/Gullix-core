@@ -31,6 +31,7 @@ const (
 	CoreEngine_StopOnForwardServer_FullMethodName   = "/JettyNat.CoreEngine/StopOnForwardServer"
 	CoreEngine_UpdateConfig_FullMethodName          = "/JettyNat.CoreEngine/UpdateConfig"
 	CoreEngine_DeleteForward_FullMethodName         = "/JettyNat.CoreEngine/DeleteForward"
+	CoreEngine_StartForwardByName_FullMethodName    = "/JettyNat.CoreEngine/StartForwardByName"
 	CoreEngine_DirectConnect_FullMethodName         = "/JettyNat.CoreEngine/DirectConnect"
 	CoreEngine_JettyConnect_FullMethodName          = "/JettyNat.CoreEngine/JettyConnect"
 	CoreEngine_DisconnectInfoByName_FullMethodName  = "/JettyNat.CoreEngine/DisconnectInfoByName"
@@ -65,6 +66,7 @@ type CoreEngineClient interface {
 	UpdateConfig(ctx context.Context, in *UpdateConfigRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	DeleteForward(ctx context.Context, in *DeleteForwardServerRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	// 控制类
+	StartForwardByName(ctx context.Context, in *StartForwardRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	DirectConnect(ctx context.Context, in *DirectConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	JettyConnect(ctx context.Context, in *JettyConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	DisconnectInfoByName(ctx context.Context, in *GetInfoByNameRequest, opts ...grpc.CallOption) (*BaseResponse, error)
@@ -203,6 +205,16 @@ func (c *coreEngineClient) DeleteForward(ctx context.Context, in *DeleteForwardS
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(BaseResponse)
 	err := c.cc.Invoke(ctx, CoreEngine_DeleteForward_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreEngineClient) StartForwardByName(ctx context.Context, in *StartForwardRequest, opts ...grpc.CallOption) (*BaseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseResponse)
+	err := c.cc.Invoke(ctx, CoreEngine_StartForwardByName_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -394,6 +406,7 @@ type CoreEngineServer interface {
 	UpdateConfig(context.Context, *UpdateConfigRequest) (*BaseResponse, error)
 	DeleteForward(context.Context, *DeleteForwardServerRequest) (*BaseResponse, error)
 	// 控制类
+	StartForwardByName(context.Context, *StartForwardRequest) (*BaseResponse, error)
 	DirectConnect(context.Context, *DirectConnectRequest) (*BaseResponse, error)
 	JettyConnect(context.Context, *JettyConnectRequest) (*BaseResponse, error)
 	DisconnectInfoByName(context.Context, *GetInfoByNameRequest) (*BaseResponse, error)
@@ -453,6 +466,9 @@ func (UnimplementedCoreEngineServer) UpdateConfig(context.Context, *UpdateConfig
 }
 func (UnimplementedCoreEngineServer) DeleteForward(context.Context, *DeleteForwardServerRequest) (*BaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteForward not implemented")
+}
+func (UnimplementedCoreEngineServer) StartForwardByName(context.Context, *StartForwardRequest) (*BaseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartForwardByName not implemented")
 }
 func (UnimplementedCoreEngineServer) DirectConnect(context.Context, *DirectConnectRequest) (*BaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DirectConnect not implemented")
@@ -730,6 +746,24 @@ func _CoreEngine_DeleteForward_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CoreEngine_StartForwardByName_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartForwardRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreEngineServer).StartForwardByName(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreEngine_StartForwardByName_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreEngineServer).StartForwardByName(ctx, req.(*StartForwardRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CoreEngine_DirectConnect_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DirectConnectRequest)
 	if err := dec(in); err != nil {
@@ -990,6 +1024,10 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteForward",
 			Handler:    _CoreEngine_DeleteForward_Handler,
+		},
+		{
+			MethodName: "StartForwardByName",
+			Handler:    _CoreEngine_StartForwardByName_Handler,
 		},
 		{
 			MethodName: "DirectConnect",

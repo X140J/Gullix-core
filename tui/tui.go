@@ -375,6 +375,24 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
+				Name:        "toforward",
+				Description: "Add a forward: /forward <target name> <forward name> <tcp|udp> <LAddr> <RAddr> <notice>",
+				Handler: func(args string) {
+					a := strings.Fields(args)
+					if len(a) < 6 {
+						uiMessage(tui.RoleSystem, "Usage: /forward <tcp|udp> <IP> <label> <port|port>")
+						return
+					}
+					err := manager.StartForwardByName(a[0], a[1], a[2], a[3], a[4], a[5])
+					if err != nil {
+						uiMessage(tui.RoleSystem, fmt.Sprintf("%s", err))
+						return
+					}
+					uiMessage(tui.RoleSystem, "Forward started")
+				},
+			},
+
+			{
 				Name:        "tun",
 				Description: "Start a tunnel with a node, e.g. /tun <name>",
 				Handler: func(args string) {

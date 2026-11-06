@@ -4,6 +4,7 @@
     <inspection_tool class="GoResourceLeak" enabled="true" level="WARNING" enabled_by_default="true">
       <functions>
         <function importPath="core/tun" name="OpenTun" />
+        <function importPath="net" name="ListenUDP" />
       </functions>
     </inspection_tool>
   </profile>

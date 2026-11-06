@@ -161,6 +161,11 @@ message ToPubKeyConnectRequest {
   string PubKey = 1;
 }
 
+message StartForwardRequest {
+  string InfoName = 1;
+  ForwardDTO Forward = 2;
+}
+
 service CoreEngine {
   // 状态查询类
   rpc GetViewInfo (NullRequest) returns (GetViewInfoResponse);
@@ -179,6 +184,7 @@ service CoreEngine {
   rpc DeleteForward (DeleteForwardServerRequest) returns (BaseResponse);
 
   // 控制类
+  rpc StartForwardByName (StartForwardRequest) returns (BaseResponse);
   rpc DirectConnect (DirectConnectRequest) returns (BaseResponse);
   rpc JettyConnect(JettyConnectRequest) returns (BaseResponse);
   rpc DisconnectInfoByName(GetInfoByNameRequest) returns (BaseResponse);

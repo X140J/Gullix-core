@@ -19,6 +19,7 @@ package JettyNat
 
 import (
 	"bufio"
+	"core/jetty_grpc"
 	"core/logger"
 	"encoding/json"
 	"fmt"
@@ -28,7 +29,7 @@ import (
 	"time"
 )
 
-const Historypath = "./tmp/jetty_nat_history.jsonl"
+const Historypath = "./tmp/"
 
 // NatHistory 用于映射到数据库表或序列化为 JSON 的结构体
 type NatHistory struct {
@@ -83,27 +84,22 @@ func ExtractToHistory(info *Info) NatHistory {
 
 // SaveHistoryToTmpJSON 将单条历史记录追加到 /tmp 下的 JSONL 文件中
 func (history NatHistory) SaveHistoryToTmpJSON() error {
-	// 1. 将结构体序列化为 JSON 字节
 	jsonData, err := json.Marshal(history)
 	if err != nil {
 		return fmt.Errorf("JSON 序列化失败: %v", err)
 	}
 
-	// 2. 在末尾追加换行符，形成 JSON Lines 格式
 	jsonData = append(jsonData, '\n')
 
-	// 3. 获取系统临时目录路径 (在 Linux/macOS 通常是 /tmp，Windows 是 C:\Users\...\AppData\Local\Temp)
-	filePath := filepath.Join(Historypath)
+	filePath := filepath.Join(Historypath + "jetty_nat_history.jsonl")
 	dirPath := filepath.Dir(filePath)
 	if err = os.MkdirAll(dirPath, 0755); err != nil {
 		return fmt.Errorf("自动创建目录失败: %v", err)
 	}
-	// 4. 加锁准备写入
+
 	fileMu.Lock()
 	defer fileMu.Unlock()
 
-	// 5. 打开文件 (追加 | 不存在则创建 | 只写)
-	// 历史记录包含节点名称与地址，权限收紧为仅拥有者可读写
 	file, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return fmt.Errorf("打开/创建历史记录文件失败: %v", err)
@@ -115,7 +111,6 @@ func (history NatHistory) SaveHistoryToTmpJSON() error {
 		}
 	}(file)
 
-	// 6. 写入数据
 	if _, err := file.Write(jsonData); err != nil {
 		return fmt.Errorf("写入历史记录失败: %v", err)
 	}
@@ -169,5 +164,64 @@ func ClearHistoryConnectionJSONL(filePath string) error {
 	if err != nil {
 		return fmt.Errorf("清空历史记录失败: %v", err)
 	}
+	return nil
+}
+
+type PubKeyConnectHistory struct {
+	UUID       []byte    `json:"UUID"`
+	FromPubKey string    `json:"FromPubKey"`
+	ToPubkey   string    `json:"ToPubkey"`
+	Time       string    `json:"Time"`
+	RecordTime time.Time `json:"record_time"`
+}
+
+func ExtractToPubKeyHistory(data *jetty_grpc.JettyPubConnectRequest) (*PubKeyConnectHistory, bool) {
+	if data == nil {
+		return nil, false
+	}
+
+	history := PubKeyConnectHistory{
+		UUID:       data.UUID,
+		FromPubKey: data.FormPubkey,
+		ToPubkey:   data.ToPubKey,
+		Time:       data.Time,
+		RecordTime: time.Now(),
+	}
+
+	return &history, true
+}
+
+func (history PubKeyConnectHistory) SaveHistoryToTmpJSON() error {
+	jsonData, err := json.Marshal(history)
+	if err != nil {
+		return fmt.Errorf("JSON 序列化失败: %v", err)
+	}
+
+	jsonData = append(jsonData, '\n')
+
+	filePath := filepath.Join(Historypath + "pubkey_connect_history.jsonl")
+	dirPath := filepath.Dir(filePath)
+	if err = os.MkdirAll(dirPath, 0755); err != nil {
+		return fmt.Errorf("自动创建目录失败: %v", err)
+	}
+
+	fileMu.Lock()
+	defer fileMu.Unlock()
+
+	file, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return fmt.Errorf("打开/创建历史记录文件失败: %v", err)
+	}
+	defer func(file *os.File) {
+		err := file.Close()
+		if err != nil {
+			logger.Sugar.Warnf("文件关闭错误: %s", err)
+		}
+	}(file)
+
+	if _, err := file.Write(jsonData); err != nil {
+		return fmt.Errorf("写入历史记录失败: %v", err)
+	}
+
 	return nil
 }

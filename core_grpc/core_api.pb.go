@@ -1685,6 +1685,58 @@ func (x *ToPubKeyConnectRequest) GetPubKey() string {
 	return ""
 }
 
+type StartForwardRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	InfoName      string                 `protobuf:"bytes,1,opt,name=InfoName,proto3" json:"InfoName,omitempty"`
+	Forward       *ForwardDTO            `protobuf:"bytes,2,opt,name=Forward,proto3" json:"Forward,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartForwardRequest) Reset() {
+	*x = StartForwardRequest{}
+	mi := &file_core_api_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartForwardRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartForwardRequest) ProtoMessage() {}
+
+func (x *StartForwardRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_api_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartForwardRequest.ProtoReflect.Descriptor instead.
+func (*StartForwardRequest) Descriptor() ([]byte, []int) {
+	return file_core_api_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *StartForwardRequest) GetInfoName() string {
+	if x != nil {
+		return x.InfoName
+	}
+	return ""
+}
+
+func (x *StartForwardRequest) GetForward() *ForwardDTO {
+	if x != nil {
+		return x.Forward
+	}
+	return nil
+}
+
 var File_core_api_proto protoreflect.FileDescriptor
 
 const file_core_api_proto_rawDesc = "" +
@@ -1809,7 +1861,10 @@ const file_core_api_proto_rawDesc = "" +
 	"\rConnectionNum\x18\x01 \x01(\x05R\rConnectionNum\x12\"\n" +
 	"\fOnForwardNum\x18\x02 \x01(\x05R\fOnForwardNum\"0\n" +
 	"\x16ToPubKeyConnectRequest\x12\x16\n" +
-	"\x06PubKey\x18\x01 \x01(\tR\x06PubKey2\xe6\x0f\n" +
+	"\x06PubKey\x18\x01 \x01(\tR\x06PubKey\"a\n" +
+	"\x13StartForwardRequest\x12\x1a\n" +
+	"\bInfoName\x18\x01 \x01(\tR\bInfoName\x12.\n" +
+	"\aForward\x18\x02 \x01(\v2\x14.JettyNat.ForwardDTOR\aForward2\xb3\x10\n" +
 	"\n" +
 	"CoreEngine\x12C\n" +
 	"\vGetViewInfo\x12\x15.JettyNat.NullRequest\x1a\x1d.JettyNat.GetViewInfoResponse\x12\\\n" +
@@ -1823,7 +1878,8 @@ const file_core_api_proto_rawDesc = "" +
 	"\rSetNewForward\x12\x1e.JettyNat.SetNewForwardRequest\x1a\x16.JettyNat.BaseResponse\x12S\n" +
 	"\x13StopOnForwardServer\x12$.JettyNat.StopOnForwardServerRequest\x1a\x16.JettyNat.BaseResponse\x12E\n" +
 	"\fUpdateConfig\x12\x1d.JettyNat.UpdateConfigRequest\x1a\x16.JettyNat.BaseResponse\x12M\n" +
-	"\rDeleteForward\x12$.JettyNat.DeleteForwardServerRequest\x1a\x16.JettyNat.BaseResponse\x12G\n" +
+	"\rDeleteForward\x12$.JettyNat.DeleteForwardServerRequest\x1a\x16.JettyNat.BaseResponse\x12K\n" +
+	"\x12StartForwardByName\x12\x1d.JettyNat.StartForwardRequest\x1a\x16.JettyNat.BaseResponse\x12G\n" +
 	"\rDirectConnect\x12\x1e.JettyNat.DirectConnectRequest\x1a\x16.JettyNat.BaseResponse\x12E\n" +
 	"\fJettyConnect\x12\x1d.JettyNat.JettyConnectRequest\x1a\x16.JettyNat.BaseResponse\x12N\n" +
 	"\x14DisconnectInfoByName\x12\x1e.JettyNat.GetInfoByNameRequest\x1a\x16.JettyNat.BaseResponse\x12J\n" +
@@ -1850,7 +1906,7 @@ func file_core_api_proto_rawDescGZIP() []byte {
 	return file_core_api_proto_rawDescData
 }
 
-var file_core_api_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_core_api_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_core_api_proto_goTypes = []any{
 	(*InfoDTO)(nil),                     // 0: JettyNat.InfoDTO
 	(*ForwardDTO)(nil),                  // 1: JettyNat.ForwardDTO
@@ -1882,10 +1938,11 @@ var file_core_api_proto_goTypes = []any{
 	(*CurrentSpeedMsg)(nil),             // 27: JettyNat.CurrentSpeedMsg
 	(*GetViewInfoResponse)(nil),         // 28: JettyNat.GetViewInfoResponse
 	(*ToPubKeyConnectRequest)(nil),      // 29: JettyNat.ToPubKeyConnectRequest
-	nil,                                 // 30: JettyNat.AppConfigDTO.WhitelistEntry
+	(*StartForwardRequest)(nil),         // 30: JettyNat.StartForwardRequest
+	nil,                                 // 31: JettyNat.AppConfigDTO.WhitelistEntry
 }
 var file_core_api_proto_depIdxs = []int32{
-	30, // 0: JettyNat.AppConfigDTO.Whitelist:type_name -> JettyNat.AppConfigDTO.WhitelistEntry
+	31, // 0: JettyNat.AppConfigDTO.Whitelist:type_name -> JettyNat.AppConfigDTO.WhitelistEntry
 	0,  // 1: JettyNat.GetAllConnectionsResponse.list:type_name -> JettyNat.InfoDTO
 	1,  // 2: JettyNat.GetOnForwardServersResponse.list:type_name -> JettyNat.ForwardDTO
 	2,  // 3: JettyNat.GetCoreConfigResponse.data:type_name -> JettyNat.AppConfigDTO
@@ -1895,61 +1952,64 @@ var file_core_api_proto_depIdxs = []int32{
 	1,  // 7: JettyNat.GetInfoOnForwardsResponse.list:type_name -> JettyNat.ForwardDTO
 	0,  // 8: JettyNat.InfoConnected.info:type_name -> JettyNat.InfoDTO
 	1,  // 9: JettyNat.NewForwardMsg.forward:type_name -> JettyNat.ForwardDTO
-	6,  // 10: JettyNat.CoreEngine.GetViewInfo:input_type -> JettyNat.NullRequest
-	7,  // 11: JettyNat.CoreEngine.GetAllConnections:input_type -> JettyNat.GetAllConnectionsRequest
-	9,  // 12: JettyNat.CoreEngine.GetOnForwardServers:input_type -> JettyNat.GetOnForwardServersRequest
-	11, // 13: JettyNat.CoreEngine.GetCoreConfig:input_type -> JettyNat.GetCoreConfigRequest
-	14, // 14: JettyNat.CoreEngine.GetInfoByName:input_type -> JettyNat.GetInfoByNameRequest
-	14, // 15: JettyNat.CoreEngine.GetInfoConnections:input_type -> JettyNat.GetInfoByNameRequest
-	14, // 16: JettyNat.CoreEngine.GetInfoForwards:input_type -> JettyNat.GetInfoByNameRequest
-	14, // 17: JettyNat.CoreEngine.GetInfoOnForwards:input_type -> JettyNat.GetInfoByNameRequest
-	19, // 18: JettyNat.CoreEngine.SetNewForward:input_type -> JettyNat.SetNewForwardRequest
-	20, // 19: JettyNat.CoreEngine.StopOnForwardServer:input_type -> JettyNat.StopOnForwardServerRequest
-	13, // 20: JettyNat.CoreEngine.UpdateConfig:input_type -> JettyNat.UpdateConfigRequest
-	21, // 21: JettyNat.CoreEngine.DeleteForward:input_type -> JettyNat.DeleteForwardServerRequest
-	22, // 22: JettyNat.CoreEngine.DirectConnect:input_type -> JettyNat.DirectConnectRequest
-	23, // 23: JettyNat.CoreEngine.JettyConnect:input_type -> JettyNat.JettyConnectRequest
-	14, // 24: JettyNat.CoreEngine.DisconnectInfoByName:input_type -> JettyNat.GetInfoByNameRequest
-	14, // 25: JettyNat.CoreEngine.RemoveInfoByName:input_type -> JettyNat.GetInfoByNameRequest
-	14, // 26: JettyNat.CoreEngine.ReconnectInfoByName:input_type -> JettyNat.GetInfoByNameRequest
-	7,  // 27: JettyNat.CoreEngine.RestartEngine:input_type -> JettyNat.GetAllConnectionsRequest
-	7,  // 28: JettyNat.CoreEngine.CloseCore:input_type -> JettyNat.GetAllConnectionsRequest
-	14, // 29: JettyNat.CoreEngine.StartTunMode:input_type -> JettyNat.GetInfoByNameRequest
-	29, // 30: JettyNat.CoreEngine.ToPubKeyConnect:input_type -> JettyNat.ToPubKeyConnectRequest
-	24, // 31: JettyNat.CoreEngine.SubscribeConnect:input_type -> JettyNat.SubscribeConnectRequest
-	24, // 32: JettyNat.CoreEngine.SubscribeForward:input_type -> JettyNat.SubscribeConnectRequest
-	24, // 33: JettyNat.CoreEngine.SubscribeCurrentSpeed:input_type -> JettyNat.SubscribeConnectRequest
-	24, // 34: JettyNat.CoreEngine.SubscribeCoreMsg:input_type -> JettyNat.SubscribeConnectRequest
-	28, // 35: JettyNat.CoreEngine.GetViewInfo:output_type -> JettyNat.GetViewInfoResponse
-	8,  // 36: JettyNat.CoreEngine.GetAllConnections:output_type -> JettyNat.GetAllConnectionsResponse
-	10, // 37: JettyNat.CoreEngine.GetOnForwardServers:output_type -> JettyNat.GetOnForwardServersResponse
-	12, // 38: JettyNat.CoreEngine.GetCoreConfig:output_type -> JettyNat.GetCoreConfigResponse
-	15, // 39: JettyNat.CoreEngine.GetInfoByName:output_type -> JettyNat.GetInfoByNameResponse
-	16, // 40: JettyNat.CoreEngine.GetInfoConnections:output_type -> JettyNat.GetInfoConnectionsResponse
-	17, // 41: JettyNat.CoreEngine.GetInfoForwards:output_type -> JettyNat.GetInfoForwardsResponse
-	18, // 42: JettyNat.CoreEngine.GetInfoOnForwards:output_type -> JettyNat.GetInfoOnForwardsResponse
-	4,  // 43: JettyNat.CoreEngine.SetNewForward:output_type -> JettyNat.BaseResponse
-	4,  // 44: JettyNat.CoreEngine.StopOnForwardServer:output_type -> JettyNat.BaseResponse
-	4,  // 45: JettyNat.CoreEngine.UpdateConfig:output_type -> JettyNat.BaseResponse
-	4,  // 46: JettyNat.CoreEngine.DeleteForward:output_type -> JettyNat.BaseResponse
-	4,  // 47: JettyNat.CoreEngine.DirectConnect:output_type -> JettyNat.BaseResponse
-	4,  // 48: JettyNat.CoreEngine.JettyConnect:output_type -> JettyNat.BaseResponse
-	4,  // 49: JettyNat.CoreEngine.DisconnectInfoByName:output_type -> JettyNat.BaseResponse
-	4,  // 50: JettyNat.CoreEngine.RemoveInfoByName:output_type -> JettyNat.BaseResponse
-	4,  // 51: JettyNat.CoreEngine.ReconnectInfoByName:output_type -> JettyNat.BaseResponse
-	4,  // 52: JettyNat.CoreEngine.RestartEngine:output_type -> JettyNat.BaseResponse
-	4,  // 53: JettyNat.CoreEngine.CloseCore:output_type -> JettyNat.BaseResponse
-	4,  // 54: JettyNat.CoreEngine.StartTunMode:output_type -> JettyNat.BaseResponse
-	4,  // 55: JettyNat.CoreEngine.ToPubKeyConnect:output_type -> JettyNat.BaseResponse
-	25, // 56: JettyNat.CoreEngine.SubscribeConnect:output_type -> JettyNat.InfoConnected
-	26, // 57: JettyNat.CoreEngine.SubscribeForward:output_type -> JettyNat.NewForwardMsg
-	27, // 58: JettyNat.CoreEngine.SubscribeCurrentSpeed:output_type -> JettyNat.CurrentSpeedMsg
-	5,  // 59: JettyNat.CoreEngine.SubscribeCoreMsg:output_type -> JettyNat.CoreMsg
-	35, // [35:60] is the sub-list for method output_type
-	10, // [10:35] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	1,  // 10: JettyNat.StartForwardRequest.Forward:type_name -> JettyNat.ForwardDTO
+	6,  // 11: JettyNat.CoreEngine.GetViewInfo:input_type -> JettyNat.NullRequest
+	7,  // 12: JettyNat.CoreEngine.GetAllConnections:input_type -> JettyNat.GetAllConnectionsRequest
+	9,  // 13: JettyNat.CoreEngine.GetOnForwardServers:input_type -> JettyNat.GetOnForwardServersRequest
+	11, // 14: JettyNat.CoreEngine.GetCoreConfig:input_type -> JettyNat.GetCoreConfigRequest
+	14, // 15: JettyNat.CoreEngine.GetInfoByName:input_type -> JettyNat.GetInfoByNameRequest
+	14, // 16: JettyNat.CoreEngine.GetInfoConnections:input_type -> JettyNat.GetInfoByNameRequest
+	14, // 17: JettyNat.CoreEngine.GetInfoForwards:input_type -> JettyNat.GetInfoByNameRequest
+	14, // 18: JettyNat.CoreEngine.GetInfoOnForwards:input_type -> JettyNat.GetInfoByNameRequest
+	19, // 19: JettyNat.CoreEngine.SetNewForward:input_type -> JettyNat.SetNewForwardRequest
+	20, // 20: JettyNat.CoreEngine.StopOnForwardServer:input_type -> JettyNat.StopOnForwardServerRequest
+	13, // 21: JettyNat.CoreEngine.UpdateConfig:input_type -> JettyNat.UpdateConfigRequest
+	21, // 22: JettyNat.CoreEngine.DeleteForward:input_type -> JettyNat.DeleteForwardServerRequest
+	30, // 23: JettyNat.CoreEngine.StartForwardByName:input_type -> JettyNat.StartForwardRequest
+	22, // 24: JettyNat.CoreEngine.DirectConnect:input_type -> JettyNat.DirectConnectRequest
+	23, // 25: JettyNat.CoreEngine.JettyConnect:input_type -> JettyNat.JettyConnectRequest
+	14, // 26: JettyNat.CoreEngine.DisconnectInfoByName:input_type -> JettyNat.GetInfoByNameRequest
+	14, // 27: JettyNat.CoreEngine.RemoveInfoByName:input_type -> JettyNat.GetInfoByNameRequest
+	14, // 28: JettyNat.CoreEngine.ReconnectInfoByName:input_type -> JettyNat.GetInfoByNameRequest
+	7,  // 29: JettyNat.CoreEngine.RestartEngine:input_type -> JettyNat.GetAllConnectionsRequest
+	7,  // 30: JettyNat.CoreEngine.CloseCore:input_type -> JettyNat.GetAllConnectionsRequest
+	14, // 31: JettyNat.CoreEngine.StartTunMode:input_type -> JettyNat.GetInfoByNameRequest
+	29, // 32: JettyNat.CoreEngine.ToPubKeyConnect:input_type -> JettyNat.ToPubKeyConnectRequest
+	24, // 33: JettyNat.CoreEngine.SubscribeConnect:input_type -> JettyNat.SubscribeConnectRequest
+	24, // 34: JettyNat.CoreEngine.SubscribeForward:input_type -> JettyNat.SubscribeConnectRequest
+	24, // 35: JettyNat.CoreEngine.SubscribeCurrentSpeed:input_type -> JettyNat.SubscribeConnectRequest
+	24, // 36: JettyNat.CoreEngine.SubscribeCoreMsg:input_type -> JettyNat.SubscribeConnectRequest
+	28, // 37: JettyNat.CoreEngine.GetViewInfo:output_type -> JettyNat.GetViewInfoResponse
+	8,  // 38: JettyNat.CoreEngine.GetAllConnections:output_type -> JettyNat.GetAllConnectionsResponse
+	10, // 39: JettyNat.CoreEngine.GetOnForwardServers:output_type -> JettyNat.GetOnForwardServersResponse
+	12, // 40: JettyNat.CoreEngine.GetCoreConfig:output_type -> JettyNat.GetCoreConfigResponse
+	15, // 41: JettyNat.CoreEngine.GetInfoByName:output_type -> JettyNat.GetInfoByNameResponse
+	16, // 42: JettyNat.CoreEngine.GetInfoConnections:output_type -> JettyNat.GetInfoConnectionsResponse
+	17, // 43: JettyNat.CoreEngine.GetInfoForwards:output_type -> JettyNat.GetInfoForwardsResponse
+	18, // 44: JettyNat.CoreEngine.GetInfoOnForwards:output_type -> JettyNat.GetInfoOnForwardsResponse
+	4,  // 45: JettyNat.CoreEngine.SetNewForward:output_type -> JettyNat.BaseResponse
+	4,  // 46: JettyNat.CoreEngine.StopOnForwardServer:output_type -> JettyNat.BaseResponse
+	4,  // 47: JettyNat.CoreEngine.UpdateConfig:output_type -> JettyNat.BaseResponse
+	4,  // 48: JettyNat.CoreEngine.DeleteForward:output_type -> JettyNat.BaseResponse
+	4,  // 49: JettyNat.CoreEngine.StartForwardByName:output_type -> JettyNat.BaseResponse
+	4,  // 50: JettyNat.CoreEngine.DirectConnect:output_type -> JettyNat.BaseResponse
+	4,  // 51: JettyNat.CoreEngine.JettyConnect:output_type -> JettyNat.BaseResponse
+	4,  // 52: JettyNat.CoreEngine.DisconnectInfoByName:output_type -> JettyNat.BaseResponse
+	4,  // 53: JettyNat.CoreEngine.RemoveInfoByName:output_type -> JettyNat.BaseResponse
+	4,  // 54: JettyNat.CoreEngine.ReconnectInfoByName:output_type -> JettyNat.BaseResponse
+	4,  // 55: JettyNat.CoreEngine.RestartEngine:output_type -> JettyNat.BaseResponse
+	4,  // 56: JettyNat.CoreEngine.CloseCore:output_type -> JettyNat.BaseResponse
+	4,  // 57: JettyNat.CoreEngine.StartTunMode:output_type -> JettyNat.BaseResponse
+	4,  // 58: JettyNat.CoreEngine.ToPubKeyConnect:output_type -> JettyNat.BaseResponse
+	25, // 59: JettyNat.CoreEngine.SubscribeConnect:output_type -> JettyNat.InfoConnected
+	26, // 60: JettyNat.CoreEngine.SubscribeForward:output_type -> JettyNat.NewForwardMsg
+	27, // 61: JettyNat.CoreEngine.SubscribeCurrentSpeed:output_type -> JettyNat.CurrentSpeedMsg
+	5,  // 62: JettyNat.CoreEngine.SubscribeCoreMsg:output_type -> JettyNat.CoreMsg
+	37, // [37:63] is the sub-list for method output_type
+	11, // [11:37] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_core_api_proto_init() }
@@ -1963,7 +2023,7 @@ func file_core_api_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_api_proto_rawDesc), len(file_core_api_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   31,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

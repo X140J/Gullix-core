@@ -8,6 +8,10 @@
 *.so
 *.dylib
 *.bat
+!scripts/build.bat
+!scripts/version.bat
+!scripts/publish.bat
+!scripts/make-installer.bat
 
 
 # Test binary, built with `go test -c`
@@ -42,3 +46,5 @@ config/whitelist
 logs/
 tmp/
 dist/
+release/
+build/

@@ -19,6 +19,7 @@ package JettyNat
 
 import (
 	"context"
+	"core/jetty_grpc"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -51,90 +52,18 @@ type Forward struct {
 	Info   ForwardInfo // 假设这是你原来的类型
 	cancel context.CancelFunc
 	ctx    context.Context
-
-	ln          net.Listener // TCP 监听器
-	udpLn       *net.UDPConn // UDP 监听器
-	udpSessions sync.Map     // 映射: string(ClientAddr) -> quic.Stream (用于 UDP 会话复用)
 }
 
 func (info *Info) StartForward(data *Forward) error {
-	ctx, cancel := context.WithCancel(context.Background())
-
-	f := &Forward{
-		Target: info,
-		Name:   data.Name,
-		Master: data.Master,
-		Info:   data.Info,
-		cancel: cancel,
-		ctx:    ctx,
-	}
-
-	// 初始化与写入必须在同一把锁内完成，
-	// 否则并发首次写入会相互覆盖并与读取者竞争
-	info.mu.Lock()
-	if info.Forwards == nil {
-		info.Forwards = make(map[string]*Forward)
-	}
-	info.Forwards[data.Name] = f
-	info.mu.Unlock()
-
-	go func() {
-		<-ctx.Done()
-
-		info.mu.Lock()
-		delete(info.Forwards, data.Name)
-		info.mu.Unlock()
-		SendNewDisForwardCh(f) // 通知本地 UI 和 Broker
-
-		if info.GetStatus() == "Offline" {
-			logger.Sugar.Debugf("连接已离线，清理隧道 [%s]", data.Name)
-			return
-		}
-
-		logger.Sugar.Infof("转发已手动停止: %s", data.Name)
-
-		err := info.ControlStreamSendMsg(Msg{
-			Type:    ForwardStopMsg,
-			Message: data.Name,
-		})
-
-		if err != nil {
-			logger.Sugar.Debugf("发送停止通知失败 [%s]: %v", data.Name, err)
-		}
-	}()
-
-	logger.Sugar.Infof("start forward [%s]: %s -> %s \n", data.Info.Proto, data.Info.LAddr, data.Info.RAddr)
-	go SendNewForwardCh(f)
-
-	if data.Master {
-		if data.Info.Proto == "tcp" {
-			ln, err := net.Listen("tcp", data.Info.RAddr)
-			if err != nil {
-				return err
-			}
-			f.ln = ln
-			go f.RunMaster(info)
-
-		} else if data.Info.Proto == "udp" {
-			// 🌟 UDP 监听逻辑
-			addr, err := net.ResolveUDPAddr("udp", data.Info.RAddr)
-			if err != nil {
-				return err
-			}
-			udpLn, err := net.ListenUDP("udp", addr)
-			if err != nil {
-				return err
-			}
-			f.udpLn = udpLn
-			go f.RunUDPMaster(info)
-		}
+	_, err := info.grpcClient.StartForward(info.ctx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO()})
+	if err != nil {
+		return err
 	}
 
 	return nil
 }
 
 func (info *Info) GetOnForwardServer() []*core_grpc.ForwardDTO {
-	// 复制后再转换：v.ToDTO() 会读取 Target 的字段，不宜长时间持有 info.mu
 	forwards := info.snapshotForwards()
 
 	list := make([]*core_grpc.ForwardDTO, 0, len(forwards))
@@ -156,7 +85,7 @@ func (f *Forward) RunCustomer(stream *quic.Stream) {
 		rc, err := net.Dial("tcp", f.Info.LAddr)
 		if err != nil {
 			logger.Sugar.Errorf("RunCustomer TCP dial error: %s", err)
-			stream.Close()
+			_ = stream.Close()
 			return
 		}
 		go f.pipe(stream, rc)
@@ -166,14 +95,15 @@ func (f *Forward) RunCustomer(stream *quic.Stream) {
 	}
 }
 
-func (f *Forward) RunMaster(info *Info) {
+func (f *Forward) RunTCPMaster(info *Info, ln net.Listener) {
 	logger.Sugar.Infof("RunMaster TCP listen: %s", f.Info.RAddr)
 
 	for {
-		conn, err := f.ln.Accept()
+		conn, err := ln.Accept()
 		if err != nil {
 			select {
 			case <-f.ctx.Done():
+				_ = ln.Close()
 				return
 			default:
 				logger.Sugar.Errorf("Accept error: %s", err)
@@ -184,14 +114,14 @@ func (f *Forward) RunMaster(info *Info) {
 		go func() {
 			stream, id, err := info.OpenDataStream()
 			if err != nil {
-				conn.Close()
+				_ = conn.Close()
 				return
 			}
 
-			req, err := info.ControlStreamRequest(Msg{Type: ForwardMsg, Message: f.Name, StreamID: id})
+			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, Forward: f.ToJtDTO()})
 			if err != nil || !req.Success {
-				conn.Close()
-				stream.Close()
+				_ = conn.Close()
+				_ = stream.Close()
 				f.Stop()
 				return
 			}
@@ -201,15 +131,16 @@ func (f *Forward) RunMaster(info *Info) {
 	}
 }
 
-func (f *Forward) RunUDPMaster(info *Info) {
+func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 	logger.Sugar.Infof("RunMaster UDP listen: %s", f.Info.RAddr)
 	buf := make([]byte, 65535)
 
 	for {
-		n, clientAddr, err := f.udpLn.ReadFromUDP(buf)
+		n, clientAddr, err := udpLn.ReadFromUDP(buf)
 		if err != nil {
 			select {
 			case <-f.ctx.Done():
+				_ = udpLn.Close()
 				return
 			default:
 				logger.Sugar.Error("UDP Read error:", err)
@@ -220,34 +151,36 @@ func (f *Forward) RunUDPMaster(info *Info) {
 		payload := make([]byte, n)
 		copy(payload, buf[:n])
 
-		val, ok := f.udpSessions.Load(clientAddr.String())
+		var udpSessions sync.Map
 		var stream *quic.Stream
+
+		val, ok := udpSessions.Load(clientAddr.String())
 
 		if !ok {
 			s, id, err := info.OpenDataStream()
 			if err != nil {
 				continue
 			}
-			req, err := info.ControlStreamRequest(Msg{Type: ForwardMsg, Message: f.Name, StreamID: id})
+			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, Forward: f.ToJtDTO()})
 			if err != nil || !req.Success {
-				s.Close()
+				_ = s.Close()
 				continue
 			}
 
 			stream = s
-			f.udpSessions.Store(clientAddr.String(), stream)
+			udpSessions.Store(clientAddr.String(), stream)
 
 			go func(addr *net.UDPAddr, st *quic.Stream) {
-				defer f.udpSessions.Delete(addr.String())
+				defer udpSessions.Delete(addr.String())
 				defer st.Close()
 
 				for {
-					st.SetReadDeadline(time.Now().Add(UDPIdleTimeout))
+					_ = st.SetReadDeadline(time.Now().Add(UDPIdleTimeout))
 					data, err := readUdpFrame(st)
 					if err != nil {
 						return // Stream 关闭或超时
 					}
-					f.udpLn.WriteToUDP(data, addr)
+					udpLn.WriteToUDP(data, addr)
 				}
 			}(clientAddr, stream)
 
@@ -263,13 +196,13 @@ func (f *Forward) RunUDPMaster(info *Info) {
 func (f *Forward) runUDPCustomer(stream *quic.Stream) {
 	addr, err := net.ResolveUDPAddr("udp", f.Info.LAddr)
 	if err != nil {
-		stream.Close()
+		_ = stream.Close()
 		return
 	}
 
 	conn, err := net.DialUDP("udp", nil, addr)
 	if err != nil {
-		stream.Close()
+		_ = stream.Close()
 		return
 	}
 
@@ -317,20 +250,14 @@ func (f *Forward) pipe(a io.ReadWriteCloser, b io.ReadWriteCloser) {
 
 	var once sync.Once
 	once.Do(func() {
-		a.Close()
-		b.Close()
+		_ = a.Close()
+		_ = b.Close()
 	})
 }
 
 func (f *Forward) Stop() {
 	if f.cancel != nil {
 		f.cancel()
-	}
-	if f.ln != nil {
-		f.ln.Close()
-	}
-	if f.udpLn != nil {
-		f.udpLn.Close()
 	}
 }
 
@@ -412,7 +339,6 @@ func JettForwardByLAddrProtoHandler(info *Info, msg Msg) error {
 		return errors.New("远端地址为空")
 	}
 
-	// message 形如 "节点名|监听地址|协议"，必须是 3 段，否则 args[1]/args[2] 会下标越界
 	args := strings.Split(msg.Message, "|")
 	if len(args) != 3 || args[1] == "" || args[2] == "" {
 		return fmt.Errorf("非法的转发标识: %q", msg.Message)

@@ -18,6 +18,8 @@
 package JettyNat
 
 import (
+	"core/auth"
+	"core/logger"
 	"crypto/tls"
 	"errors"
 	"os"
@@ -127,6 +129,35 @@ func LoadConfig(filePath string) (*AppConfig, error) {
 	if err := cfg.StrictMapTo(defaultConfig); err != nil {
 		return nil, &ConfigError{Code: "CONFIG_PARSE", Path: filePath, Message: "配置解析失败，请检查布尔值和字段类型"}
 	}
+
+	if defaultConfig.Key.PublicKey == "" || defaultConfig.Key.PrivateKey == "" {
+		pubKey, privKey, err := auth.GenerateKeyPair()
+		if err != nil {
+			return nil, err
+		}
+		defaultConfig.Key.PublicKey = pubKey
+		defaultConfig.Key.PrivateKey = privKey
+		if err := defaultConfig.SaveConfig(ConfigPath); err != nil {
+			logger.Sugar.Error("保存密钥到配置文件失败:", err)
+			return nil, err
+		}
+	}
+
+	// 本地 IPC 通信密钥不能为空：为空等同于把核心接口对本机所有进程敞开
+	if defaultConfig.Key.PassKey == "" {
+		passKey, err := auth.GeneratePassKey()
+		if err != nil {
+			logger.Sugar.Error("生成通信密钥失败:", err)
+			return nil, err
+		}
+		defaultConfig.Key.PassKey = passKey
+		if err := defaultConfig.SaveConfig(ConfigPath); err != nil {
+			logger.Sugar.Error("保存通信密钥到配置文件失败:", err)
+			return nil, err
+		}
+		logger.Sugar.Infof("已自动生成本地通信密钥并写入 %s", ConfigPath)
+	}
+
 	if err := defaultConfig.Validate(); err != nil {
 		var configErr *ConfigError
 		if errors.As(err, &configErr) {
