@@ -26,6 +26,7 @@ import (
 	"core/tun/tunnel"
 	"errors"
 	"fmt"
+	"uuid"
 
 	"net"
 	"sync"
@@ -49,7 +50,9 @@ type Info struct {
 	grpcClient  jetty_grpc.ControlServiceClient
 	connectTime time.Time
 	activeTime  time.Duration
-	Forwards    map[string]*Forward
+
+	// todo:原子清理forward
+	Forwards map[uuid.UUID]*Forward
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -281,7 +284,7 @@ func (info *Info) watchConn(conn *quic.Conn) {
 
 	info.mu.Lock()
 	forwardsToStop := info.Forwards
-	info.Forwards = make(map[string]*Forward)
+	info.Forwards = make(map[uuid.UUID]*Forward)
 	info.mu.Unlock()
 
 	go func() {
@@ -317,16 +320,11 @@ func (info *Info) GetPubKey() string {
 	return info.PublicKey
 }
 
-func (info *Info) GetForward(name string) (*Forward, bool) {
+func (info *Info) GetForwardByID(id uuid.UUID) (*Forward, bool) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
-	f, ok := info.Forwards[name]
+	f, ok := info.Forwards[id]
 	return f, ok
-}
-
-func (info *Info) HasForward(name string) bool {
-	_, ok := info.GetForward(name)
-	return ok
 }
 
 // snapshotForwards 并发安全地复制当前所有转发任务，供遍历/排序使用
@@ -487,6 +485,18 @@ func (info *Info) SetTun(tun2 Tun) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 	info.tun = &tun2
+}
+
+func (info *Info) GetForward(name string) (*Forward, bool) {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	for _, v := range info.Forwards {
+		if v.Name == name {
+			return v, true
+		}
+	}
+
+	return nil, false
 }
 
 func (t *Tun) Close() {

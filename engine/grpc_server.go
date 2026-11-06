@@ -85,11 +85,12 @@ func StartGRPCServer(ctx context.Context, wg *sync.WaitGroup, core *JettyNat.Nat
 		logger.Sugar.Infof("核心 gRPC 监听引擎已退出，Addr: %s", addr)
 	})
 
-	go func() {
+	wg.Go(func() {
 		if err := grpcServer.Serve(lis); err != nil {
 			logger.Sugar.Errorf("gRPC 服务器异常退出 (%s): %v", lis.Addr(), err)
 		}
-	}()
+	})
+
 	return nil
 }
 

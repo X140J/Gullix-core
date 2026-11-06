@@ -74,7 +74,6 @@ type LighthouseConfig struct {
 }
 
 type CommonConfig struct {
-	DaemonAddr    string `ini:"DaemonAddr"`
 	CoreGRPCAddr  string `ini:"CoreGRPCAddr"`
 	ListenPort    string `ini:"listenPort"`
 	Name          string `ini:"name"`
@@ -90,7 +89,6 @@ type ForwardConfig struct {
 func LoadConfig(filePath string) (*AppConfig, error) {
 	defaultConfig := &AppConfig{
 		Common: CommonConfig{
-			DaemonAddr:   "127.0.0.1:6700",
 			CoreGRPCAddr: "127.0.0.1:9000",
 			ListenPort:   "5502", // 默认端口
 			Name:         "null", // 默认名称
@@ -214,7 +212,6 @@ func (a *AppConfig) SaveConfig(filePath string) error {
 type AppConfigDTO struct {
 	PublicKey     string            `json:"public_key"`
 	PassKey       string            `json:"pass_key"`
-	DaemonAddr    string            `json:"daemon_addr"`
 	ListenPort    string            `json:"listen_port"`
 	Name          string            `json:"my_name"`
 	ForwardOn     bool              `json:"forward_on"`
@@ -277,7 +274,6 @@ func (a *AppConfig) DTO() *core_grpc.AppConfigDTO {
 		PassKey:   a.Key.PassKey,
 
 		// CommonConfig
-		DaemonAddr:    a.Common.DaemonAddr,
 		ListenPort:    a.Common.ListenPort,
 		Name:          a.Common.Name,
 		WhiteListMode: a.Common.WhiteListMode,

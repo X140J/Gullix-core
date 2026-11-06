@@ -27,6 +27,7 @@ import (
 	"net"
 	"sync"
 	"time"
+	"uuid"
 
 	"core/auth"
 	"core/jetty_grpc"
@@ -380,12 +381,12 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		cancel: cancel,
 		ctx:    ctx,
 	}
-
+	id := uuid.New()
 	info.mu.Lock()
 	if info.Forwards == nil {
-		info.Forwards = make(map[string]*Forward)
+		info.Forwards = make(map[uuid.UUID]*Forward)
 	}
-	info.Forwards[f.Name] = f
+	info.Forwards[id] = f
 	info.mu.Unlock()
 
 	go func() {
@@ -393,7 +394,7 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		f.Stop()
 
 		info.mu.Lock()
-		delete(info.Forwards, f.Name)
+		delete(info.Forwards, id)
 		info.mu.Unlock()
 		SendNewDisForwardCh(f)
 

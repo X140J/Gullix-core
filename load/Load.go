@@ -31,7 +31,6 @@ func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, 
 		JettyNat.SetManager(nil)
 		return nil, fmt.Errorf("核心控制接口启动失败: %w", err)
 	}
-	engine.InitEngine(m)
 
 	return &wg, nil
 }

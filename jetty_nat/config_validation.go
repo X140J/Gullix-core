@@ -48,7 +48,6 @@ func (a *AppConfig) Validate() error {
 	}
 	for _, endpoint := range []struct{ field, addr string }{
 		{"CommonConfig.CoreGRPCAddr", a.Common.CoreGRPCAddr},
-		{"CommonConfig.DaemonAddr", a.Common.DaemonAddr},
 	} {
 		host, port, err := net.SplitHostPort(endpoint.addr)
 		ip := net.ParseIP(host)
