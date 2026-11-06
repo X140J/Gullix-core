@@ -2,7 +2,9 @@ package JettyNat
 
 import (
 	"encoding/json"
+	"net"
 	"os"
+	"strconv"
 )
 
 func loadForwardRules(path string) (map[string]*ForwardServer, error) {
@@ -26,4 +28,24 @@ func loadForwardRules(path string) (map[string]*ForwardServer, error) {
 		}
 	}
 	return rules, nil
+}
+
+func IsValidIPPort(addr string) bool {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+
+	// 检查IP
+	if net.ParseIP(host) == nil {
+		return false
+	}
+
+	// 检查端口
+	p, err := strconv.Atoi(port)
+	if err != nil || p < 1 || p > 65535 {
+		return false
+	}
+
+	return true
 }

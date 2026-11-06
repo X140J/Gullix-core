@@ -74,27 +74,3 @@ func (a *AppConfig) IsKeyAllowed(key string) bool {
 	_, ok := a.Whitelist[key]
 	return ok
 }
-
-// HandleAuthChallenge 接收主机的挑战码，使用本地私钥签名，并打包成 "公钥|签名" 的格式返回
-func HandleAuthChallenge(challengeHex string) Msg {
-	challengeBytes, err := hex.DecodeString(challengeHex)
-	if err != nil {
-		return Msg{Success: false, Message: "非法的挑战码格式"}
-	}
-
-	cfg := NatInfoMgr.GetConfig()
-	myPrivateKey := cfg.Key.PrivateKey
-	myPublicKey := cfg.Key.PublicKey
-
-	signature, err := auth.SignChallenge(myPrivateKey, challengeBytes)
-	if err != nil {
-		return Msg{Success: false, Message: "内部签名计算失败"}
-	}
-
-	replyMessage := fmt.Sprintf("%s|%s", myPublicKey, signature)
-
-	return Msg{
-		Success: true,
-		Message: replyMessage,
-	}
-}

@@ -38,17 +38,6 @@ type jettyControlServer struct {
 	jetty_grpc.UnimplementedControlServiceServer
 }
 
-func (j *jettyControlServer) SendCommand(c context.Context, r *jetty_grpc.ControlMsg) (*jetty_grpc.ControlMsg, error) {
-	msg := MsgHandler(j.info, Msg{
-		Type:    r.Type,
-		Success: r.Success,
-		Message: r.Message,
-		Data:    r.Data,
-	})
-
-	return &jetty_grpc.ControlMsg{Type: msg.Type, Success: msg.Success, Message: msg.Message, Data: msg.Data}, nil
-}
-
 func (j *jettyControlServer) Test(context.Context, *jetty_grpc.BaseRespown) (*jetty_grpc.BaseRespown, error) {
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }

@@ -18,10 +18,8 @@
 package JettyNat
 
 import (
-	"log"
 	"sync"
 	"sync/atomic"
-	"time"
 )
 
 // Pending 管理channel的线程map
@@ -178,26 +176,4 @@ func SendNewDisForwardCh(f *Forward) {
 
 func SendNewWarnCh(err error) {
 	NewWarnCh.Publish(err)
-}
-
-// SendBack 通过uint64的id发送回信息
-func SendBack(id uint64, msg Msg) {
-	ch, ok := Pending.Load(id)
-	if !ok {
-		log.Println("no pending request for id:", id)
-		return
-	}
-
-	// 不做断言检查会在类型不符时 panic；不设超时会在接收方离开后永久阻塞
-	msgCh, ok := ch.(chan Msg)
-	if !ok {
-		log.Println("pending request type mismatch for id:", id)
-		return
-	}
-
-	select {
-	case msgCh <- msg:
-	case <-time.After(3 * time.Second):
-		log.Println("send back timeout, receiver gone for id:", id)
-	}
 }

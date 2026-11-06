@@ -19,7 +19,6 @@ package JettyNat
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net"
 	"time"
@@ -91,99 +90,6 @@ func (info *Info) JettyConnect(to string) error {
 	return nil
 }
 
-func JettyConnectHandler(msg Msg, info *Info) Msg {
-
-	req := Msg{
-		ChID:    msg.ChID,
-		Type:    Response,
-		Success: false,
-		Message: "Connect",
-	}
-
-	var reqInfo JettConnectMethod
-
-	err := json.Unmarshal(msg.Data, &reqInfo)
-	if err != nil {
-		req.Message = "协议错误"
-		return req
-	}
-	logger.Sugar.Info(reqInfo)
-
-	tagetInfo, ok := NatInfoMgr.GetByName(reqInfo.TargetID)
-	if !ok {
-		req.Message = "未找到对象"
-		return req
-	}
-
-	tagetReq, err := tagetInfo.ControlStreamRequest(connectMsg(info))
-	if err != nil {
-		logger.Sugar.Error(err)
-		req.Message = "对象无响应"
-		return req
-	}
-	if tagetReq.Success {
-		req.Success = true
-		req.Message = tagetReq.Message
-	}
-
-	payload, _ := json.Marshal(JettConnectMethod{
-		Time:      time.Now(),
-		TargetID:  tagetInfo.Name,
-		TagetAddr: tagetInfo.Addr.String(),
-	})
-
-	req.Data = payload
-
-	return req
-}
-
-func connectMsg(info *Info) Msg {
-
-	payload, _ := json.Marshal(JettConnectMethod{
-		TargetID:  info.Name,
-		TagetAddr: info.Addr.String(),
-		Time:      time.Now(),
-	})
-
-	return Msg{
-		Type:    JettyConnectRequestType,
-		Success: true,
-		Message: "JettyConnectRequest",
-		Data:    payload,
-	}
-}
-
-func jettyConnectionsMsg(msg Msg) Msg {
-	list := NatInfoMgr.GetAllOnlineConnectionsOrderByName()
-
-	var nameList []string
-
-	for _, v := range list {
-		nameList = append(nameList, v.GetName())
-	}
-
-	marshal, err := json.Marshal(nameList)
-	if err != nil {
-		return Msg{
-			ChID:     msg.ChID,
-			Type:     Response,
-			Success:  false,
-			StreamID: 0,
-			Message:  "",
-			Data:     nil,
-		}
-	}
-
-	return Msg{
-		ChID:     msg.ChID,
-		Type:     Response,
-		Success:  true,
-		StreamID: 0,
-		Message:  "",
-		Data:     marshal,
-	}
-}
-
 func (info *Info) GetConnectionsList() []string {
 	list, err := info.grpcClient.GetConnections(context.Background(), nil)
 	if err != nil {
@@ -191,33 +97,6 @@ func (info *Info) GetConnectionsList() []string {
 	}
 
 	return list.List
-}
-
-func JettyConnectRequestHandler(info *Info, msg Msg) Msg {
-	var tagetInfo JettConnectMethod
-
-	req := Msg{
-		ChID:    msg.ChID,
-		Type:    Response,
-		Success: true,
-		Message: "Accept Ready",
-		Data:    nil,
-	}
-
-	_ = json.Unmarshal(msg.Data, &tagetInfo)
-
-	logger.Sugar.Infoln("收到连接信息：", tagetInfo)
-
-	addr, err := tagetInfo.ToAddr()
-	if err != nil {
-		req.Success = false
-		req.Message = "Unknown Addr"
-		return req
-	}
-
-	go sendPackage(addr)
-
-	return req
 }
 
 func sendPackage(addr net.Addr) {

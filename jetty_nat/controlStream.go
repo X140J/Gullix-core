@@ -19,9 +19,6 @@ package JettyNat
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"net"
 	"time"
 
@@ -31,15 +28,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
-
-type Msg struct {
-	ChID     uint64
-	Type     string          `json:"type"`
-	Success  bool            `json:"success"`
-	StreamID uint64          `json:"streamID"`
-	Message  string          `json:"message,omitempty"`
-	Data     json.RawMessage `json:"data,omitempty"`
-}
 
 func (info *Info) startControlStream(ch chan error) error {
 	go info.AcceptDataStream(ch)
@@ -88,42 +76,4 @@ func (info *Info) EstablishControlClient() error {
 
 	info.grpcClient = jetty_grpc.NewControlServiceClient(grpcConn)
 	return nil
-}
-
-// ControlStreamSendMsg todo:将请求传输统一为grpc模式
-func (info *Info) ControlStreamSendMsg(msg Msg) error {
-	if info.Status == "Offline" {
-		return fmt.Errorf("status Error")
-	}
-
-	err := json.NewEncoder(info.quic.ControlStream).Encode(msg)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-// ControlStreamRequest 向目标请求回复 todo:将请求传输统一为grpc模式
-func (info *Info) ControlStreamRequest(msg Msg) (req Msg, err error) {
-	if info.Status == "Offline" {
-		return Msg{}, errors.New("status Error")
-	}
-	if info.grpcClient == nil {
-		return Msg{}, errors.New("gRPC 服务不存在")
-	}
-	r, err := info.grpcClient.SendCommand(context.Background(), &jetty_grpc.ControlMsg{
-		Type:    msg.Type,
-		Success: msg.Success,
-		Message: msg.Message,
-		Data:    msg.Data,
-	})
-	if err != nil {
-		return Msg{}, err
-	}
-	return Msg{
-		Type:    r.Type,
-		Success: r.Success,
-		Message: r.Message,
-		Data:    r.Data,
-	}, nil
 }
