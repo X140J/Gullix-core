@@ -26,6 +26,7 @@ import (
 	"sort"
 	"sync"
 	"time"
+	"uuid"
 
 	"core/core_grpc"
 	"core/logger"
@@ -38,6 +39,7 @@ const (
 )
 
 type Forward struct {
+	UUID   uuid.UUID
 	Target *Info
 	Name   string
 	Master bool
@@ -46,11 +48,35 @@ type Forward struct {
 	ctx    context.Context
 }
 
+// ToDTO 将包含底层网络监听器的 Forward 实体转换为安全的传输对象
+func (f *Forward) ToDTO() *core_grpc.ForwardDTO {
+	// 防御性提取绑定的节点名称
+	targetName := "Unknown"
+	if f.Target != nil {
+		targetName = f.Target.Name
+	}
+	uid, _ := f.UUID.MarshalText()
+
+	return &core_grpc.ForwardDTO{
+		UUID:       uid,
+		Name:       f.Name,
+		Master:     f.Master,
+		TargetName: targetName,
+		LAddr:      f.Info.LAddr,
+		RAddr:      f.Info.RAddr,
+		Proto:      f.Info.Proto,
+	}
+}
+
 func (info *Info) StartForward(data *Forward) error {
-	_, err := info.grpcClient.StartForward(info.ctx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO()})
+	rep, err := info.grpcClient.StartForward(info.ctx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO()})
 	if err != nil {
 		return err
 	}
+
+	uid := uuid.UUID(rep.ForwardId)
+	info.setForward(uid, data)
+	logger.Sugar.Infof("已开启转发 %s  %s -> %s, id: %s", data.Info.Proto, data.Info.LAddr, data.Info.RAddr, uid)
 
 	return nil
 }

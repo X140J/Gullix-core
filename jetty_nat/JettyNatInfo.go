@@ -41,6 +41,8 @@ type Info struct {
 	Name      string
 	PublicKey string
 
+	isRelay bool
+
 	master *Info
 
 	quic QuicConnection
@@ -141,24 +143,6 @@ type ForwardDTO struct {
 	LAddr      string `json:"lAddr"` // 本地监听地址
 	RAddr      string `json:"rAddr"` // 远程目标地址
 	Proto      string `json:"proto"` // 协议类型 (tcp/udp)
-}
-
-// ToDTO 将包含底层网络监听器的 Forward 实体转换为安全的传输对象
-func (f *Forward) ToDTO() *core_grpc.ForwardDTO {
-	// 防御性提取绑定的节点名称
-	targetName := "Unknown"
-	if f.Target != nil {
-		targetName = f.Target.Name
-	}
-
-	return &core_grpc.ForwardDTO{
-		Name:       f.Name,
-		Master:     f.Master,
-		TargetName: targetName,
-		LAddr:      f.Info.LAddr,
-		RAddr:      f.Info.RAddr,
-		Proto:      f.Info.Proto,
-	}
 }
 
 func (info *Info) GetName() string {
@@ -325,6 +309,32 @@ func (info *Info) GetForwardByID(id uuid.UUID) (*Forward, bool) {
 	defer info.mu.Unlock()
 	f, ok := info.Forwards[id]
 	return f, ok
+}
+
+func (info *Info) setForward(id uuid.UUID, f *Forward) {
+	f.UUID = id
+
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	info.Forwards[id] = f
+}
+
+func (info *Info) StopForwardByID(id uuid.UUID) error {
+	f, ok := info.GetForwardByID(id)
+	if !ok {
+		return errors.New("未找到目标转发")
+	}
+	f.Stop()
+	info.removeForwardByID(id)
+
+	return nil
+}
+
+func (info *Info) removeForwardByID(id uuid.UUID) {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+
+	delete(info.Forwards, id)
 }
 
 // snapshotForwards 并发安全地复制当前所有转发任务，供遍历/排序使用

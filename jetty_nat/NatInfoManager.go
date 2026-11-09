@@ -311,6 +311,7 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 			DataStream: make(map[uint64]*quic.Stream),
 			WaitStream: make(map[uint64]chan *quic.Stream),
 		},
+		Forwards: make(map[uuid.UUID]*Forward),
 
 		ctx:    ctx,
 		cancel: cancel,

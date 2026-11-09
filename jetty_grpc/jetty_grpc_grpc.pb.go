@@ -51,7 +51,7 @@ type ControlServiceClient interface {
 	StartTunMode(ctx context.Context, in *DateStreamRespown, opts ...grpc.CallOption) (*StartTunModeRespown, error)
 	JettyPubConnect(ctx context.Context, in *JettyPubConnectRequest, opts ...grpc.CallOption) (*JettyPubConnectRespown, error)
 	TunnelStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ControlMsg, ControlMsg], error)
-	StartForward(ctx context.Context, in *ForwardRequest, opts ...grpc.CallOption) (*BaseRespown, error)
+	StartForward(ctx context.Context, in *ForwardRequest, opts ...grpc.CallOption) (*ForwardRespown, error)
 	ForwardStream(ctx context.Context, in *ForwardStreamRequest, opts ...grpc.CallOption) (*BaseRespown, error)
 }
 
@@ -186,9 +186,9 @@ func (c *controlServiceClient) TunnelStream(ctx context.Context, opts ...grpc.Ca
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ControlService_TunnelStreamClient = grpc.BidiStreamingClient[ControlMsg, ControlMsg]
 
-func (c *controlServiceClient) StartForward(ctx context.Context, in *ForwardRequest, opts ...grpc.CallOption) (*BaseRespown, error) {
+func (c *controlServiceClient) StartForward(ctx context.Context, in *ForwardRequest, opts ...grpc.CallOption) (*ForwardRespown, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(BaseRespown)
+	out := new(ForwardRespown)
 	err := c.cc.Invoke(ctx, ControlService_StartForward_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -222,7 +222,7 @@ type ControlServiceServer interface {
 	StartTunMode(context.Context, *DateStreamRespown) (*StartTunModeRespown, error)
 	JettyPubConnect(context.Context, *JettyPubConnectRequest) (*JettyPubConnectRespown, error)
 	TunnelStream(grpc.BidiStreamingServer[ControlMsg, ControlMsg]) error
-	StartForward(context.Context, *ForwardRequest) (*BaseRespown, error)
+	StartForward(context.Context, *ForwardRequest) (*ForwardRespown, error)
 	ForwardStream(context.Context, *ForwardStreamRequest) (*BaseRespown, error)
 	mustEmbedUnimplementedControlServiceServer()
 }
@@ -270,7 +270,7 @@ func (UnimplementedControlServiceServer) JettyPubConnect(context.Context, *Jetty
 func (UnimplementedControlServiceServer) TunnelStream(grpc.BidiStreamingServer[ControlMsg, ControlMsg]) error {
 	return status.Error(codes.Unimplemented, "method TunnelStream not implemented")
 }
-func (UnimplementedControlServiceServer) StartForward(context.Context, *ForwardRequest) (*BaseRespown, error) {
+func (UnimplementedControlServiceServer) StartForward(context.Context, *ForwardRequest) (*ForwardRespown, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartForward not implemented")
 }
 func (UnimplementedControlServiceServer) ForwardStream(context.Context, *ForwardStreamRequest) (*BaseRespown, error) {

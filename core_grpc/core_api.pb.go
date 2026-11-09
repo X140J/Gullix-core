@@ -123,7 +123,8 @@ func (x *InfoDTO) GetForwardNum() int32 {
 
 type ForwardDTO struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=Name,proto3" json:"Name,omitempty"`
+	UUID          []byte                 `protobuf:"bytes,1,opt,name=UUID,proto3" json:"UUID,omitempty"`
+	Name          string                 `protobuf:"bytes,8,opt,name=Name,proto3" json:"Name,omitempty"`
 	Notice        string                 `protobuf:"bytes,2,opt,name=Notice,proto3" json:"Notice,omitempty"`
 	Master        bool                   `protobuf:"varint,3,opt,name=Master,proto3" json:"Master,omitempty"`
 	TargetName    string                 `protobuf:"bytes,4,opt,name=TargetName,proto3" json:"TargetName,omitempty"`
@@ -162,6 +163,13 @@ func (x *ForwardDTO) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ForwardDTO.ProtoReflect.Descriptor instead.
 func (*ForwardDTO) Descriptor() ([]byte, []int) {
 	return file_core_api_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ForwardDTO) GetUUID() []byte {
+	if x != nil {
+		return x.UUID
+	}
+	return nil
 }
 
 func (x *ForwardDTO) GetName() string {
@@ -1208,7 +1216,7 @@ func (x *SetNewForwardRequest) GetNotice() string {
 type StopOnForwardServerRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	InfoName      string                 `protobuf:"bytes,1,opt,name=InfoName,proto3" json:"InfoName,omitempty"`
-	ForwardName   string                 `protobuf:"bytes,2,opt,name=ForwardName,proto3" json:"ForwardName,omitempty"`
+	UUID          []byte                 `protobuf:"bytes,2,opt,name=UUID,proto3" json:"UUID,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1250,11 +1258,11 @@ func (x *StopOnForwardServerRequest) GetInfoName() string {
 	return ""
 }
 
-func (x *StopOnForwardServerRequest) GetForwardName() string {
+func (x *StopOnForwardServerRequest) GetUUID() []byte {
 	if x != nil {
-		return x.ForwardName
+		return x.UUID
 	}
-	return ""
+	return nil
 }
 
 type DeleteForwardServerRequest struct {
@@ -1756,10 +1764,11 @@ const file_core_api_proto_rawDesc = "" +
 	"ActiveTime\x12\x1e\n" +
 	"\n" +
 	"ForwardNum\x18\b \x01(\x05R\n" +
-	"ForwardNum\"\xb2\x01\n" +
+	"ForwardNum\"\xc6\x01\n" +
 	"\n" +
 	"ForwardDTO\x12\x12\n" +
-	"\x04Name\x18\x01 \x01(\tR\x04Name\x12\x16\n" +
+	"\x04UUID\x18\x01 \x01(\fR\x04UUID\x12\x12\n" +
+	"\x04Name\x18\b \x01(\tR\x04Name\x12\x16\n" +
 	"\x06Notice\x18\x02 \x01(\tR\x06Notice\x12\x16\n" +
 	"\x06Master\x18\x03 \x01(\bR\x06Master\x12\x1e\n" +
 	"\n" +
@@ -1836,10 +1845,10 @@ const file_core_api_proto_rawDesc = "" +
 	"\x02IP\x18\x01 \x01(\tR\x02IP\x12\x14\n" +
 	"\x05Proto\x18\x02 \x01(\tR\x05Proto\x12\x14\n" +
 	"\x05Ports\x18\x03 \x03(\tR\x05Ports\x12\x16\n" +
-	"\x06Notice\x18\x04 \x01(\tR\x06Notice\"Z\n" +
+	"\x06Notice\x18\x04 \x01(\tR\x06Notice\"L\n" +
 	"\x1aStopOnForwardServerRequest\x12\x1a\n" +
-	"\bInfoName\x18\x01 \x01(\tR\bInfoName\x12 \n" +
-	"\vForwardName\x18\x02 \x01(\tR\vForwardName\">\n" +
+	"\bInfoName\x18\x01 \x01(\tR\bInfoName\x12\x12\n" +
+	"\x04UUID\x18\x02 \x01(\fR\x04UUID\">\n" +
 	"\x1aDeleteForwardServerRequest\x12 \n" +
 	"\vForwardName\x18\x01 \x03(\tR\vForwardName\"*\n" +
 	"\x14DirectConnectRequest\x12\x12\n" +

@@ -99,9 +99,13 @@ message ForwardRequest {
   ForwardServer Forward = 1;
 }
 
+message ForwardRespown {
+  bytes ForwardId = 1;
+}
+
 message ForwardStreamRequest {
   uint64 StreamID = 1;
-  ForwardServer Forward = 2;
+  bytes ForwardId = 2;
 }
 
 service ControlService {
@@ -117,6 +121,6 @@ service ControlService {
   rpc StartTunMode(DateStreamRespown) returns (StartTunModeRespown);
   rpc JettyPubConnect(JettyPubConnectRequest) returns (JettyPubConnectRespown);
   rpc TunnelStream(stream ControlMsg) returns (stream ControlMsg);
-  rpc StartForward(ForwardRequest) returns (BaseRespown);
+  rpc StartForward(ForwardRequest) returns (ForwardRespown);
   rpc ForwardStream(ForwardStreamRequest) returns (BaseRespown);
 }

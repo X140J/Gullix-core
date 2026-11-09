@@ -15,7 +15,8 @@ message InfoDTO {
 }
 
 message ForwardDTO {
-  string Name = 1;
+  bytes UUID  = 1;
+  string Name = 8;
   string Notice = 2;
   bool Master = 3;
   string TargetName = 4;
@@ -119,7 +120,7 @@ message SetNewForwardRequest {
 
 message StopOnForwardServerRequest {
   string InfoName = 1;
-  string ForwardName = 2;
+  bytes UUID = 2;
 }
 
 message DeleteForwardServerRequest {

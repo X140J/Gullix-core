@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -132,7 +133,7 @@ func (s *CoreGrpcServer) StopOnForwardServer(c context.Context, r *core_grpc.Sto
 		return nil, errors.New("未找到用户")
 	}
 
-	err := info.StopOnForwardServerByName(r.ForwardName)
+	err := info.StopForwardByID(uuid.UUID(r.UUID))
 	if err != nil {
 		return nil, err
 	}

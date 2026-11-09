@@ -144,7 +144,7 @@ func (j *jettyControlServer) DoTunMode(ctx context.Context, r *jetty_grpc.BaseRe
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }
 
-// StartTunMode todo:自动找到可做的路由，防止路由冲突
+// StartTunMode
 func (j *jettyControlServer) StartTunMode(ctx context.Context,
 	r *jetty_grpc.DateStreamRespown) (*jetty_grpc.StartTunModeRespown, error) {
 
@@ -249,7 +249,7 @@ var pubKProbe = &pubKeyProbeMgr{
 	probeTTL: 10 * time.Second,
 }
 
-// JettyPubConnect todo:加入公钥发包寻找的方法 JettyPubConnect IncomingConnect(已有)
+// JettyPubConnect
 func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.JettyPubConnectRequest) (*jetty_grpc.JettyPubConnectRespown, error) {
 	logger.Sugar.Infof("收到公钥连接请求:UUID:%s | %s -> %s", r.UUID, r.FormPubkey, r.ToPubKey)
 	if r.ToPubKey == "" {
@@ -365,7 +365,7 @@ func (f *Forward) ToJtDTO() *jetty_grpc.ForwardServer {
 	}
 }
 
-func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.ForwardRequest) (*jetty_grpc.BaseRespown, error) {
+func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.ForwardRequest) (*jetty_grpc.ForwardRespown, error) {
 	info := j.info
 	ctx, cancel := context.WithCancel(j.info.ctx)
 	fInfo := ForwardInfo{
@@ -382,12 +382,11 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		ctx:    ctx,
 	}
 	id := uuid.New()
-	info.mu.Lock()
-	if info.Forwards == nil {
-		info.Forwards = make(map[uuid.UUID]*Forward)
+	uid, err := id.MarshalText()
+	if err != nil {
+		return nil, err
 	}
-	info.Forwards[id] = f
-	info.mu.Unlock()
+	info.setForward(id, f)
 
 	go func() {
 		<-ctx.Done()
@@ -418,24 +417,17 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		go f.RunUDPMaster(j.info, udpLn)
 	}
 
-	return nil, nil
+	logger.Sugar.Infof("已开启转发 %s  %s -> %s, id: %s", f.Info.Proto, f.Info.LAddr, f.Info.RAddr, uid)
+
+	return &jetty_grpc.ForwardRespown{ForwardId: uid}, nil
 }
 
 func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.ForwardStreamRequest) (*jetty_grpc.BaseRespown, error) {
 	info := j.info
-	ctx, cancel := context.WithCancel(info.ctx)
-	fInfo := ForwardInfo{
-		LAddr: r.Forward.LAddr,
-		RAddr: r.Forward.RAddr,
-		Proto: r.Forward.Proto,
-	}
-	f := &Forward{
-		Target: info,
-		Name:   r.Forward.Name,
-		Master: true,
-		Info:   fInfo,
-		cancel: cancel,
-		ctx:    ctx,
+
+	f, ok := info.GetForwardByID(uuid.UUID(r.ForwardId))
+	if !ok {
+		return nil, errors.New("转发已取消或不存在")
 	}
 
 	stream, err := info.GetDataStream(r.StreamID)
