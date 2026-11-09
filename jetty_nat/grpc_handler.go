@@ -249,8 +249,10 @@ var pubKProbe = &pubKeyProbeMgr{
 	probeTTL: 10 * time.Second,
 }
 
-// JettyPubConnect
 func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.JettyPubConnectRequest) (*jetty_grpc.JettyPubConnectRespown, error) {
+	if j.info == nil || j.info.IsRelay() {
+		return nil, errors.New("公钥连接不支持通过中继连接探测")
+	}
 	logger.Sugar.Infof("收到公钥连接请求:UUID:%s | %s -> %s", r.UUID, r.FormPubkey, r.ToPubKey)
 	if r.ToPubKey == "" {
 		return nil, errors.New("ToPubKey 为空")
@@ -285,29 +287,33 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 		return &jetty_grpc.JettyPubConnectRespown{Addr: j.info.Addr.String()}, nil
 	}
 
-	info, ok := NatInfoMgr.jetty[r.ToPubKey]
-	if ok && info != nil {
-		_, err := info.grpcClient.JettyConnectIncoming(context.Background(), &jetty_grpc.JettyConnectIncomingRequest{TargetName: j.info.Name, Addr: r.Addr})
+	info, ok := NatInfoMgr.GetInfoByPubKey(r.ToPubKey)
+	if ok && info != nil && !info.IsRelay() {
+		_, err := info.grpcClient.JettyConnectIncoming(c, &jetty_grpc.JettyConnectIncomingRequest{TargetName: j.info.Name, Addr: r.Addr})
 		return &jetty_grpc.JettyPubConnectRespown{Addr: info.Addr.String()}, err
 	}
 
 	ctx, cancel := context.WithCancel(c)
+	defer cancel()
 	var Addr chan string
 	Addr = make(chan string, 1)
 	infos := NatInfoMgr.GetAllConnections()
 	go func() {
 		var wg sync.WaitGroup
 		for _, v := range infos {
-			if v == j.info {
+			if v == nil || v == j.info || v.IsRelay() {
 				continue
 			}
 			wg.Go(func() {
-				r, err := v.grpcClient.JettyPubConnect(c, r)
+				r, err := v.grpcClient.JettyPubConnect(ctx, r)
 				if err != nil {
 					return
 				}
-				if r.Addr != "" {
-					Addr <- r.Addr
+				if r != nil && r.Addr != "" {
+					select {
+					case Addr <- r.Addr:
+					case <-ctx.Done():
+					}
 				}
 			})
 		}
@@ -320,7 +326,7 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 		if addr != "" {
 			return &jetty_grpc.JettyPubConnectRespown{Addr: addr}, nil
 		}
-		close(Addr)
+
 	case <-ctx.Done():
 		return nil, errors.New("未找到目标")
 	case <-c.Done():
@@ -503,7 +509,7 @@ func (j *jettyControlServer) RelayConnectIncoming(c context.Context, r *jetty_gr
 		return nil, fmt.Errorf("连接失败: %s", err)
 	}
 
-	info.isRelay = true
+	info.SetRelay(true)
 	//todo:同步relay方法
 
 	return &jetty_grpc.BaseRespown{Success: true}, nil

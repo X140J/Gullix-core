@@ -153,6 +153,11 @@ func (m *NatInfoManager) RelayConnect(toPubkey string, relayPubkey string) error
 		ToPubKey:   toPubkey,
 		FromPubKey: m.Config.Key.PublicKey,
 	})
+	if err == nil {
+		if target, ok := m.GetInfoByPubKey(toPubkey); ok && target != nil {
+			target.SetRelay(true)
+		}
+	}
 
 	return err
 }

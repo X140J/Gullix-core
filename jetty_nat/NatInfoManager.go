@@ -349,7 +349,7 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 
 	m.SetInfo(info.PublicKey, info)
 
-	logger.Sugar.Infoln("已接收连接:", info.Name)
+	logger.Sugar.Infof("Connect 已接收连接: %s", info.Name)
 	go info.watchConn(conn)
 	SendNewConnectCh(info)
 
@@ -392,7 +392,7 @@ func (m *NatInfoManager) GetInfoByPubKey(pubKey string) (*Info, bool) {
 
 func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 	info, ok := m.GetInfoByPubKey(pubKey)
-	if ok && info != nil {
+	if ok && info != nil && !info.IsRelay() {
 		if info.GetStatus() == "Online" {
 			logger.Sugar.Infof("目标已经连接: %s", info.Name)
 			return errors.New(fmt.Sprintf("目标已经连接: %s", info.Name))
@@ -416,13 +416,19 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 	go func() {
 		var wg sync.WaitGroup
 		for _, v := range infos {
+			if v == nil || v.IsRelay() {
+				continue
+			}
 			wg.Go(func() {
 				r, err := v.grpcClient.JettyPubConnect(ctx, pMsg)
 				if err != nil {
 					return
 				}
-				if r.Addr != "" {
-					Addr <- r.Addr
+				if r != nil && r.Addr != "" {
+					select {
+					case Addr <- r.Addr:
+					case <-ctx.Done():
+					}
 				}
 			})
 		}

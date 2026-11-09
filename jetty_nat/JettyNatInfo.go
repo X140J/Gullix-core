@@ -143,6 +143,19 @@ type ForwardDTO struct {
 	Proto      string `json:"proto"` // 协议类型 (tcp/udp)
 }
 
+// IsRelay reports whether this peer connection is carried through a relay.
+func (info *Info) IsRelay() bool {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	return info.isRelay
+}
+
+func (info *Info) SetRelay(relay bool) {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	info.isRelay = relay
+}
+
 func (info *Info) GetName() string {
 	info.mu.Lock()
 	defer info.mu.Unlock()
