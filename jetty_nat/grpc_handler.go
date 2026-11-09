@@ -440,9 +440,13 @@ func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.Forw
 		return nil, err
 	}
 
-	f.RunCustomer(stream)
+	// Initialize the destination synchronously, then let RunCustomer hand off
+	// data copying to background workers before acknowledging this RPC.
+	if err := f.RunCustomer(stream); err != nil {
+		return nil, fmt.Errorf("初始化转发目标失败: %w", err)
+	}
 
-	return &jetty_grpc.BaseRespown{Success: true}, err
+	return &jetty_grpc.BaseRespown{Success: true}, nil
 }
 
 func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.RelayRequest) (*jetty_grpc.BaseRespown, error) {

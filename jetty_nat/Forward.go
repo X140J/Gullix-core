@@ -23,6 +23,8 @@ import (
 	"core/jetty_grpc"
 	"core/logger"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"sort"
@@ -72,6 +74,8 @@ func (info *Info) StartForward(data *Forward) (string, error) {
 	}
 
 	uid := string(r.ForwardId)
+	data.ctx = info.ctx
+	data.Target = info
 	info.setForward(uid, data)
 	logger.Sugar.Infof("已开启转发 %s  %s -> %s, id: %s", data.Info.Proto, data.Info.LAddr, data.Info.RAddr, uid)
 
@@ -93,26 +97,46 @@ func (info *Info) GetOnForwardServer() []*core_grpc.ForwardDTO {
 	return list
 }
 
-func (f *Forward) RunCustomer(stream *quic.Stream) {
+func (f *Forward) RunCustomer(stream *quic.Stream) error {
 	logger.Sugar.Infof("RunCustomer stream id: %d", stream.StreamID())
 
 	if f.Info.Proto == "tcp" {
 		rc, err := net.Dial("tcp", f.Info.LAddr)
 		if err != nil {
 			logger.Sugar.Errorf("RunCustomer TCP dial error: %s", err)
-			_ = stream.Close()
-			return
+			stream.CancelRead(0)
+			stream.CancelWrite(0)
+			return err
 		}
-		f.Info.RAddr = rc.LocalAddr().String()
 		go f.pipe(stream, rc)
 
 	} else if f.Info.Proto == "udp" {
-		f.runUDPCustomer(stream)
+		addr, err := net.ResolveUDPAddr("udp", f.Info.LAddr)
+		if err != nil {
+			stream.CancelRead(0)
+			stream.CancelWrite(0)
+			return err
+		}
+		conn, err := net.DialUDP("udp", nil, addr)
+		if err != nil {
+			stream.CancelRead(0)
+			stream.CancelWrite(0)
+			return err
+		}
+		go f.runUDPCustomer(stream, conn)
+	} else {
+		stream.CancelRead(0)
+		stream.CancelWrite(0)
+		return fmt.Errorf("unsupported forwarding protocol: %s", f.Info.Proto)
 	}
+	return nil
 }
 
 func (f *Forward) RunTCPMaster(info *Info, ln net.Listener) {
 	logger.Sugar.Infof("RunMaster TCP listen: %s", f.Info.RAddr)
+	stop := context.AfterFunc(f.ctx, func() { _ = ln.Close() })
+	defer stop()
+	defer ln.Close()
 
 	for {
 		conn, err := ln.Accept()
@@ -135,7 +159,7 @@ func (f *Forward) RunTCPMaster(info *Info, ln net.Listener) {
 			}
 
 			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, ForwardId: f.UUID})
-			if err != nil || !req.Success {
+			if err != nil || req == nil || !req.Success {
 				_ = conn.Close()
 				_ = stream.Close()
 				f.Stop()
@@ -150,6 +174,18 @@ func (f *Forward) RunTCPMaster(info *Info, ln net.Listener) {
 func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 	logger.Sugar.Infof("RunMaster UDP listen: %s", f.Info.RAddr)
 	buf := make([]byte, 65535)
+	var udpSessions sync.Map
+	stop := context.AfterFunc(f.ctx, func() { _ = udpLn.Close() })
+	defer stop()
+	defer udpLn.Close()
+	defer func() {
+		udpSessions.Range(func(_, value any) bool {
+			s := value.(*quic.Stream)
+			s.CancelRead(0)
+			s.CancelWrite(0)
+			return true
+		})
+	}()
 
 	for {
 		n, clientAddr, err := udpLn.ReadFromUDP(buf)
@@ -159,6 +195,9 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 				_ = udpLn.Close()
 				return
 			default:
+				if errors.Is(err, net.ErrClosed) {
+					return
+				}
 				logger.Sugar.Error("UDP Read error:", err)
 				continue
 			}
@@ -167,7 +206,6 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 		payload := make([]byte, n)
 		copy(payload, buf[:n])
 
-		var udpSessions sync.Map
 		var stream *quic.Stream
 
 		val, ok := udpSessions.Load(clientAddr.String())
@@ -178,8 +216,9 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 				continue
 			}
 			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, ForwardId: f.UUID})
-			if err != nil || !req.Success {
-				_ = s.Close()
+			if err != nil || req == nil || !req.Success {
+				s.CancelRead(0)
+				s.CancelWrite(0)
 				continue
 			}
 
@@ -188,7 +227,8 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 
 			go func(addr *net.UDPAddr, st *quic.Stream) {
 				defer udpSessions.Delete(addr.String())
-				defer st.Close()
+				defer st.CancelRead(0)
+				defer st.CancelWrite(0)
 
 				for {
 					_ = st.SetReadDeadline(time.Now().Add(UDPIdleTimeout))
@@ -205,25 +245,26 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 		}
 
 		stream.SetWriteDeadline(time.Now().Add(UDPIdleTimeout))
-		writeUdpFrame(stream, payload)
+		if err := writeUdpFrame(stream, payload); err != nil {
+			udpSessions.Delete(clientAddr.String())
+			stream.CancelRead(0)
+			stream.CancelWrite(0)
+		}
 	}
 }
 
-func (f *Forward) runUDPCustomer(stream *quic.Stream) {
-	addr, err := net.ResolveUDPAddr("udp", f.Info.LAddr)
-	if err != nil {
-		_ = stream.Close()
-		return
-	}
-
-	conn, err := net.DialUDP("udp", nil, addr)
-	if err != nil {
-		_ = stream.Close()
-		return
-	}
-
+func (f *Forward) runUDPCustomer(stream *quic.Stream, conn *net.UDPConn) {
+	stop := context.AfterFunc(stream.Context(), func() {
+		_ = conn.Close()
+		stream.CancelRead(0)
+	})
+	defer stop()
+	defer conn.Close()
+	defer stream.CancelRead(0)
+	defer stream.CancelWrite(0)
 	go func() {
-		defer stream.Close()
+		defer stream.CancelRead(0)
+		defer stream.CancelWrite(0)
 		buf := make([]byte, 65535)
 		for {
 			conn.SetReadDeadline(time.Now().Add(UDPIdleTimeout))
@@ -232,18 +273,21 @@ func (f *Forward) runUDPCustomer(stream *quic.Stream) {
 				return
 			}
 			stream.SetWriteDeadline(time.Now().Add(UDPIdleTimeout))
-			writeUdpFrame(stream, buf[:n])
+			if err := writeUdpFrame(stream, buf[:n]); err != nil {
+				return
+			}
 		}
 	}()
 
-	defer conn.Close()
 	for {
 		stream.SetReadDeadline(time.Now().Add(UDPIdleTimeout))
 		data, err := readUdpFrame(stream)
 		if err != nil {
 			return
 		}
-		conn.Write(data)
+		if _, err := conn.Write(data); err != nil {
+			return
+		}
 	}
 }
 
