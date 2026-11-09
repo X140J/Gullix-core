@@ -80,7 +80,7 @@ func LoadAutoConnKeys(filePath string) []string {
 
 // autoConnectTargets 分阶段连接：所有地址尝试结束后，才开始公钥探测。
 // 连接函数使用管理器现有的直连/公钥连接流程，便于独立验证阶段边界。
-func autoConnectTargets(ctx context.Context, targets []string, directConnect func(net.Addr) error, pubKeyConnect func(string) error) {
+func autoConnectTargets(ctx context.Context, targets []string, directConnect func(net.Addr) (*Info, error), pubKeyConnect func(string) error) {
 	var addrs, keys []string
 	seen := make(map[string]struct{})
 	for _, target := range targets {
@@ -112,7 +112,7 @@ func autoConnectTargets(ctx context.Context, targets []string, directConnect fun
 			logger.Sugar.Infof("开始自动地址连接: %s", target)
 			addr, err := net.ResolveUDPAddr("udp", target)
 			if err == nil && ctx.Err() == nil {
-				err = directConnect(addr)
+				_, err = directConnect(addr)
 			}
 			if err != nil {
 				logger.Sugar.Warnf("自动地址连接 %s 失败: %v", target, err)

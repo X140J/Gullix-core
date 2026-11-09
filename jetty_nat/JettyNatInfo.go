@@ -26,10 +26,9 @@ import (
 	"core/tun/tunnel"
 	"errors"
 	"fmt"
-	"uuid"
-
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go"
@@ -53,8 +52,7 @@ type Info struct {
 	connectTime time.Time
 	activeTime  time.Duration
 
-	// todo:原子清理forward
-	Forwards map[uuid.UUID]*Forward
+	Forwards map[string]*Forward
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -74,7 +72,7 @@ type QuicConnection struct {
 	ControlStream *quic.Stream
 	DataStream    map[uint64]*quic.Stream
 	WaitStream    map[uint64]chan *quic.Stream
-	DataStreamID  uint64
+	DataStreamID  atomic.Uint64
 	Cancel        context.CancelCauseFunc
 }
 
@@ -268,7 +266,7 @@ func (info *Info) watchConn(conn *quic.Conn) {
 
 	info.mu.Lock()
 	forwardsToStop := info.Forwards
-	info.Forwards = make(map[uuid.UUID]*Forward)
+	info.Forwards = make(map[string]*Forward)
 	info.mu.Unlock()
 
 	go func() {
@@ -304,14 +302,14 @@ func (info *Info) GetPubKey() string {
 	return info.PublicKey
 }
 
-func (info *Info) GetForwardByID(id uuid.UUID) (*Forward, bool) {
+func (info *Info) GetForwardByID(id string) (*Forward, bool) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 	f, ok := info.Forwards[id]
 	return f, ok
 }
 
-func (info *Info) setForward(id uuid.UUID, f *Forward) {
+func (info *Info) setForward(id string, f *Forward) {
 	f.UUID = id
 
 	info.mu.Lock()
@@ -319,7 +317,7 @@ func (info *Info) setForward(id uuid.UUID, f *Forward) {
 	info.Forwards[id] = f
 }
 
-func (info *Info) StopForwardByID(id uuid.UUID) error {
+func (info *Info) StopForwardByID(id string) error {
 	f, ok := info.GetForwardByID(id)
 	if !ok {
 		return errors.New("未找到目标转发")
@@ -330,7 +328,7 @@ func (info *Info) StopForwardByID(id uuid.UUID) error {
 	return nil
 }
 
-func (info *Info) removeForwardByID(id uuid.UUID) {
+func (info *Info) removeForwardByID(id string) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 
@@ -397,7 +395,7 @@ func (info *Info) Reconnect() error {
 			return err
 		}
 	} else {
-		err := NatInfoMgr.DirectConnect(info.Addr)
+		_, err := NatInfoMgr.DirectConnect(info.Addr)
 		if err != nil {
 			return err
 		}

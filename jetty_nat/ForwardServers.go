@@ -169,7 +169,7 @@ func (info *Info) startForwardByName(name string, RAddr string) error {
 			Proto: fwp.Proto,
 		},
 	}
-	err := info.StartForward(fw)
+	_, err := info.StartForward(fw)
 	if err != nil {
 		return err
 	}
@@ -190,7 +190,7 @@ func (info *Info) startForwardByAddrProto(LAddr string, Proto string, RAddr stri
 			RAddr: RAddr,
 		},
 	}
-	err = info.StartForward(&fw)
+	_, err = info.StartForward(&fw)
 	if err != nil {
 		return err
 	}

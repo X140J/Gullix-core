@@ -33,6 +33,8 @@ const (
 	ControlService_TunnelStream_FullMethodName         = "/JettyNat.ControlService/TunnelStream"
 	ControlService_StartForward_FullMethodName         = "/JettyNat.ControlService/StartForward"
 	ControlService_ForwardStream_FullMethodName        = "/JettyNat.ControlService/ForwardStream"
+	ControlService_ToRelayRequest_FullMethodName       = "/JettyNat.ControlService/ToRelayRequest"
+	ControlService_RelayConnectIncoming_FullMethodName = "/JettyNat.ControlService/RelayConnectIncoming"
 )
 
 // ControlServiceClient is the client API for ControlService service.
@@ -53,6 +55,8 @@ type ControlServiceClient interface {
 	TunnelStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ControlMsg, ControlMsg], error)
 	StartForward(ctx context.Context, in *ForwardRequest, opts ...grpc.CallOption) (*ForwardRespown, error)
 	ForwardStream(ctx context.Context, in *ForwardStreamRequest, opts ...grpc.CallOption) (*BaseRespown, error)
+	ToRelayRequest(ctx context.Context, in *RelayRequest, opts ...grpc.CallOption) (*BaseRespown, error)
+	RelayConnectIncoming(ctx context.Context, in *RelayConnectIncomingRequest, opts ...grpc.CallOption) (*BaseRespown, error)
 }
 
 type controlServiceClient struct {
@@ -206,6 +210,26 @@ func (c *controlServiceClient) ForwardStream(ctx context.Context, in *ForwardStr
 	return out, nil
 }
 
+func (c *controlServiceClient) ToRelayRequest(ctx context.Context, in *RelayRequest, opts ...grpc.CallOption) (*BaseRespown, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseRespown)
+	err := c.cc.Invoke(ctx, ControlService_ToRelayRequest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *controlServiceClient) RelayConnectIncoming(ctx context.Context, in *RelayConnectIncomingRequest, opts ...grpc.CallOption) (*BaseRespown, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseRespown)
+	err := c.cc.Invoke(ctx, ControlService_RelayConnectIncoming_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ControlServiceServer is the server API for ControlService service.
 // All implementations must embed UnimplementedControlServiceServer
 // for forward compatibility.
@@ -224,6 +248,8 @@ type ControlServiceServer interface {
 	TunnelStream(grpc.BidiStreamingServer[ControlMsg, ControlMsg]) error
 	StartForward(context.Context, *ForwardRequest) (*ForwardRespown, error)
 	ForwardStream(context.Context, *ForwardStreamRequest) (*BaseRespown, error)
+	ToRelayRequest(context.Context, *RelayRequest) (*BaseRespown, error)
+	RelayConnectIncoming(context.Context, *RelayConnectIncomingRequest) (*BaseRespown, error)
 	mustEmbedUnimplementedControlServiceServer()
 }
 
@@ -275,6 +301,12 @@ func (UnimplementedControlServiceServer) StartForward(context.Context, *ForwardR
 }
 func (UnimplementedControlServiceServer) ForwardStream(context.Context, *ForwardStreamRequest) (*BaseRespown, error) {
 	return nil, status.Error(codes.Unimplemented, "method ForwardStream not implemented")
+}
+func (UnimplementedControlServiceServer) ToRelayRequest(context.Context, *RelayRequest) (*BaseRespown, error) {
+	return nil, status.Error(codes.Unimplemented, "method ToRelayRequest not implemented")
+}
+func (UnimplementedControlServiceServer) RelayConnectIncoming(context.Context, *RelayConnectIncomingRequest) (*BaseRespown, error) {
+	return nil, status.Error(codes.Unimplemented, "method RelayConnectIncoming not implemented")
 }
 func (UnimplementedControlServiceServer) mustEmbedUnimplementedControlServiceServer() {}
 func (UnimplementedControlServiceServer) testEmbeddedByValue()                        {}
@@ -538,6 +570,42 @@ func _ControlService_ForwardStream_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControlService_ToRelayRequest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RelayRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).ToRelayRequest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_ToRelayRequest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).ToRelayRequest(ctx, req.(*RelayRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ControlService_RelayConnectIncoming_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RelayConnectIncomingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).RelayConnectIncoming(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_RelayConnectIncoming_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).RelayConnectIncoming(ctx, req.(*RelayConnectIncomingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ControlService_ServiceDesc is the grpc.ServiceDesc for ControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -596,6 +664,14 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ForwardStream",
 			Handler:    _ControlService_ForwardStream_Handler,
+		},
+		{
+			MethodName: "ToRelayRequest",
+			Handler:    _ControlService_ToRelayRequest_Handler,
+		},
+		{
+			MethodName: "RelayConnectIncoming",
+			Handler:    _ControlService_RelayConnectIncoming_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

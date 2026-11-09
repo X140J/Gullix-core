@@ -22,7 +22,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
-	"sync/atomic"
 	"time"
 
 	"core/jetty_grpc"
@@ -165,7 +164,7 @@ func (info *Info) OpenDataStream() (*quic.Stream, uint64, error) {
 }
 
 func (q *QuicConnection) NewDataStreamID() uint64 {
-	return atomic.AddUint64(&q.DataStreamID, 1)
+	return q.DataStreamID.Add(1)
 }
 
 // GetDataStream 取得对应data stream

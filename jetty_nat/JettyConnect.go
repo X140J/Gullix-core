@@ -19,6 +19,7 @@ package JettyNat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"time"
@@ -120,4 +121,38 @@ func WaitNextSecond() {
 	now := time.Now()
 	next := now.Truncate(time.Second).Add(time.Second)
 	time.Sleep(time.Until(next))
+}
+
+func (m *NatInfoManager) RelayConnect(toPubkey string, relayPubkey string) error {
+	logger.Sugar.Infof("开始中继连接: 中继 %s 连接对象: %s -> %s", relayPubkey, m.Config.Key.PublicKey, toPubkey)
+	relayInfo, ok := m.GetInfoByPubKey(relayPubkey)
+	if !ok {
+		err := m.ToPubKeyConnect(relayPubkey)
+		if err != nil {
+			return errors.New(fmt.Sprintf("无法连接到中继: %s", err))
+		}
+		relayInfo, ok = m.GetInfoByPubKey(relayPubkey)
+		if !ok {
+			return errors.New("查找中继出错")
+		}
+	}
+	uid, err := relayInfo.StartForward(&Forward{
+		Name: fmt.Sprintf("relay-%s", toPubkey),
+		Info: ForwardInfo{
+			LAddr: fmt.Sprintf("127.0.0.1:%s", m.Config.Common.ListenPort),
+			RAddr: "127.0.0.1:0",
+			Proto: "udp",
+		},
+	})
+	if err != nil {
+		return errors.New(fmt.Sprintf("开启中继转发失败: %s", err))
+	}
+
+	_, err = relayInfo.grpcClient.ToRelayRequest(m.Ctx, &jetty_grpc.RelayRequest{
+		ForwardId:  uid,
+		ToPubKey:   toPubkey,
+		FromPubKey: m.Config.Key.PublicKey,
+	})
+
+	return err
 }

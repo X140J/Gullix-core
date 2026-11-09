@@ -366,6 +366,7 @@ func (f *Forward) ToJtDTO() *jetty_grpc.ForwardServer {
 }
 
 func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.ForwardRequest) (*jetty_grpc.ForwardRespown, error) {
+	logger.Sugar.Infof("尝试开启转发: %v", r.Forward)
 	info := j.info
 	ctx, cancel := context.WithCancel(j.info.ctx)
 	fInfo := ForwardInfo{
@@ -386,14 +387,14 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 	if err != nil {
 		return nil, err
 	}
-	info.setForward(id, f)
+	info.setForward(id.String(), f)
 
 	go func() {
 		<-ctx.Done()
 		f.Stop()
 
 		info.mu.Lock()
-		delete(info.Forwards, id)
+		delete(info.Forwards, id.String())
 		info.mu.Unlock()
 		SendNewDisForwardCh(f)
 
@@ -404,6 +405,8 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		if err != nil {
 			return nil, err
 		}
+		f.Info.RAddr = ln.Addr().String()
+
 		go f.RunTCPMaster(j.info, ln)
 	} else if f.Info.Proto == "udp" {
 		addr, err := net.ResolveUDPAddr("udp", f.Info.RAddr)
@@ -414,6 +417,8 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		if err != nil {
 			return nil, err
 		}
+		f.Info.RAddr = udpLn.LocalAddr().String()
+
 		go f.RunUDPMaster(j.info, udpLn)
 	}
 
@@ -425,7 +430,7 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.ForwardStreamRequest) (*jetty_grpc.BaseRespown, error) {
 	info := j.info
 
-	f, ok := info.GetForwardByID(uuid.UUID(r.ForwardId))
+	f, ok := info.GetForwardByID(r.ForwardId)
 	if !ok {
 		return nil, errors.New("转发已取消或不存在")
 	}
@@ -438,4 +443,64 @@ func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.Forw
 	f.RunCustomer(stream)
 
 	return &jetty_grpc.BaseRespown{Success: true}, err
+}
+
+func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.RelayRequest) (*jetty_grpc.BaseRespown, error) {
+
+	info, ok := NatInfoMgr.GetInfoByPubKey(r.ToPubKey)
+	if !ok {
+		err := NatInfoMgr.ToPubKeyConnect(r.ToPubKey)
+		if err != nil {
+			return &jetty_grpc.BaseRespown{Success: false}, fmt.Errorf("中继未成功连接请求目标: %s", err)
+		}
+		info, ok = NatInfoMgr.GetInfoByPubKey(r.ToPubKey)
+		if !ok {
+			return nil, errors.New("中继无效目标")
+		}
+	}
+	f, ok := j.info.GetForwardByID(r.ForwardId)
+	if !ok {
+		return nil, fmt.Errorf("未找到转发: %s", r.ForwardId)
+	}
+
+	id, err := info.StartForward(&Forward{
+		Name: fmt.Sprintf("%s-relay->%s", NatInfoMgr.Config.Key.PublicKey, r.ToPubKey),
+		Info: ForwardInfo{
+			LAddr: f.Info.RAddr,
+			RAddr: "127.0.0.1:0",
+			Proto: "udp",
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("向目标开启中继失败: %s", err)
+	}
+
+	_, err = info.grpcClient.RelayConnectIncoming(c, &jetty_grpc.RelayConnectIncomingRequest{ForwardId: id})
+	if err != nil {
+		return nil, fmt.Errorf("目标出错: %s", err)
+	}
+
+	return &jetty_grpc.BaseRespown{Success: true}, nil
+}
+
+func (j *jettyControlServer) RelayConnectIncoming(c context.Context, r *jetty_grpc.RelayConnectIncomingRequest) (*jetty_grpc.BaseRespown, error) {
+	f, ok := j.info.GetForwardByID(r.ForwardId)
+	if !ok {
+		return nil, fmt.Errorf("未找到对应转发: %s", r.ForwardId)
+	}
+
+	addr, err := net.ResolveUDPAddr("udp", f.Info.RAddr)
+	if err != nil {
+		return nil, fmt.Errorf("RAddr %s 出错: %s", f.Info.RAddr, err)
+	}
+
+	info, err := NatInfoMgr.DirectConnect(addr)
+	if err != nil {
+		return nil, fmt.Errorf("连接失败: %s", err)
+	}
+
+	info.isRelay = true
+	//todo:同步relay方法
+
+	return &jetty_grpc.BaseRespown{Success: true}, nil
 }

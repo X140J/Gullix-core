@@ -120,7 +120,7 @@ message SetNewForwardRequest {
 
 message StopOnForwardServerRequest {
   string InfoName = 1;
-  bytes UUID = 2;
+  string UUID = 2;
 }
 
 message DeleteForwardServerRequest {
@@ -167,6 +167,11 @@ message StartForwardRequest {
   ForwardDTO Forward = 2;
 }
 
+message RelayConnectRequest {
+  string RelayPubKey = 1;
+  string ToPubKey = 2;
+}
+
 service CoreEngine {
   // 状态查询类
   rpc GetViewInfo (NullRequest) returns (GetViewInfoResponse);
@@ -195,6 +200,7 @@ service CoreEngine {
   rpc CloseCore (GetAllConnectionsRequest) returns (BaseResponse);
   rpc StartTunMode (GetInfoByNameRequest) returns (BaseResponse);
   rpc ToPubKeyConnect(ToPubKeyConnectRequest) returns (BaseResponse);
+  rpc RelayConnect(RelayConnectRequest) returns (BaseResponse);
 
   // 订阅类
   rpc SubscribeConnect (SubscribeConnectRequest) returns (stream InfoConnected);

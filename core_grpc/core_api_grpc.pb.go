@@ -41,6 +41,7 @@ const (
 	CoreEngine_CloseCore_FullMethodName             = "/JettyNat.CoreEngine/CloseCore"
 	CoreEngine_StartTunMode_FullMethodName          = "/JettyNat.CoreEngine/StartTunMode"
 	CoreEngine_ToPubKeyConnect_FullMethodName       = "/JettyNat.CoreEngine/ToPubKeyConnect"
+	CoreEngine_RelayConnect_FullMethodName          = "/JettyNat.CoreEngine/RelayConnect"
 	CoreEngine_SubscribeConnect_FullMethodName      = "/JettyNat.CoreEngine/SubscribeConnect"
 	CoreEngine_SubscribeForward_FullMethodName      = "/JettyNat.CoreEngine/SubscribeForward"
 	CoreEngine_SubscribeCurrentSpeed_FullMethodName = "/JettyNat.CoreEngine/SubscribeCurrentSpeed"
@@ -76,6 +77,7 @@ type CoreEngineClient interface {
 	CloseCore(ctx context.Context, in *GetAllConnectionsRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	StartTunMode(ctx context.Context, in *GetInfoByNameRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	ToPubKeyConnect(ctx context.Context, in *ToPubKeyConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error)
+	RelayConnect(ctx context.Context, in *RelayConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	// 订阅类
 	SubscribeConnect(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InfoConnected], error)
 	SubscribeForward(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NewForwardMsg], error)
@@ -311,6 +313,16 @@ func (c *coreEngineClient) ToPubKeyConnect(ctx context.Context, in *ToPubKeyConn
 	return out, nil
 }
 
+func (c *coreEngineClient) RelayConnect(ctx context.Context, in *RelayConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseResponse)
+	err := c.cc.Invoke(ctx, CoreEngine_RelayConnect_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *coreEngineClient) SubscribeConnect(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InfoConnected], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &CoreEngine_ServiceDesc.Streams[0], CoreEngine_SubscribeConnect_FullMethodName, cOpts...)
@@ -416,6 +428,7 @@ type CoreEngineServer interface {
 	CloseCore(context.Context, *GetAllConnectionsRequest) (*BaseResponse, error)
 	StartTunMode(context.Context, *GetInfoByNameRequest) (*BaseResponse, error)
 	ToPubKeyConnect(context.Context, *ToPubKeyConnectRequest) (*BaseResponse, error)
+	RelayConnect(context.Context, *RelayConnectRequest) (*BaseResponse, error)
 	// 订阅类
 	SubscribeConnect(*SubscribeConnectRequest, grpc.ServerStreamingServer[InfoConnected]) error
 	SubscribeForward(*SubscribeConnectRequest, grpc.ServerStreamingServer[NewForwardMsg]) error
@@ -496,6 +509,9 @@ func (UnimplementedCoreEngineServer) StartTunMode(context.Context, *GetInfoByNam
 }
 func (UnimplementedCoreEngineServer) ToPubKeyConnect(context.Context, *ToPubKeyConnectRequest) (*BaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ToPubKeyConnect not implemented")
+}
+func (UnimplementedCoreEngineServer) RelayConnect(context.Context, *RelayConnectRequest) (*BaseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RelayConnect not implemented")
 }
 func (UnimplementedCoreEngineServer) SubscribeConnect(*SubscribeConnectRequest, grpc.ServerStreamingServer[InfoConnected]) error {
 	return status.Error(codes.Unimplemented, "method SubscribeConnect not implemented")
@@ -926,6 +942,24 @@ func _CoreEngine_ToPubKeyConnect_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CoreEngine_RelayConnect_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RelayConnectRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreEngineServer).RelayConnect(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreEngine_RelayConnect_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreEngineServer).RelayConnect(ctx, req.(*RelayConnectRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CoreEngine_SubscribeConnect_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(SubscribeConnectRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -1064,6 +1098,10 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ToPubKeyConnect",
 			Handler:    _CoreEngine_ToPubKeyConnect_Handler,
+		},
+		{
+			MethodName: "RelayConnect",
+			Handler:    _CoreEngine_RelayConnect_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -19,17 +19,15 @@ package JettyNat
 
 import (
 	"context"
+	"core/core_grpc"
 	"core/jetty_grpc"
+	"core/logger"
 	"encoding/binary"
 	"io"
 	"net"
 	"sort"
 	"sync"
 	"time"
-	"uuid"
-
-	"core/core_grpc"
-	"core/logger"
 
 	"github.com/quic-go/quic-go"
 )
@@ -39,7 +37,7 @@ const (
 )
 
 type Forward struct {
-	UUID   uuid.UUID
+	UUID   string
 	Target *Info
 	Name   string
 	Master bool
@@ -55,10 +53,9 @@ func (f *Forward) ToDTO() *core_grpc.ForwardDTO {
 	if f.Target != nil {
 		targetName = f.Target.Name
 	}
-	uid, _ := f.UUID.MarshalText()
 
 	return &core_grpc.ForwardDTO{
-		UUID:       uid,
+		UUID:       []byte(f.UUID),
 		Name:       f.Name,
 		Master:     f.Master,
 		TargetName: targetName,
@@ -68,17 +65,17 @@ func (f *Forward) ToDTO() *core_grpc.ForwardDTO {
 	}
 }
 
-func (info *Info) StartForward(data *Forward) error {
-	rep, err := info.grpcClient.StartForward(info.ctx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO()})
+func (info *Info) StartForward(data *Forward) (string, error) {
+	r, err := info.grpcClient.StartForward(info.ctx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO()})
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	uid := uuid.UUID(rep.ForwardId)
+	uid := string(r.ForwardId)
 	info.setForward(uid, data)
 	logger.Sugar.Infof("已开启转发 %s  %s -> %s, id: %s", data.Info.Proto, data.Info.LAddr, data.Info.RAddr, uid)
 
-	return nil
+	return uid, nil
 }
 
 func (info *Info) GetOnForwardServer() []*core_grpc.ForwardDTO {
@@ -106,6 +103,7 @@ func (f *Forward) RunCustomer(stream *quic.Stream) {
 			_ = stream.Close()
 			return
 		}
+		f.Info.RAddr = rc.LocalAddr().String()
 		go f.pipe(stream, rc)
 
 	} else if f.Info.Proto == "udp" {
@@ -136,7 +134,7 @@ func (f *Forward) RunTCPMaster(info *Info, ln net.Listener) {
 				return
 			}
 
-			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, Forward: f.ToJtDTO()})
+			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, ForwardId: f.UUID})
 			if err != nil || !req.Success {
 				_ = conn.Close()
 				_ = stream.Close()
@@ -179,7 +177,7 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 			if err != nil {
 				continue
 			}
-			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, Forward: f.ToJtDTO()})
+			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, ForwardId: f.UUID})
 			if err != nil || !req.Success {
 				_ = s.Close()
 				continue

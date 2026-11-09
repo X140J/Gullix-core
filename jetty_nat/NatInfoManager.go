@@ -115,20 +115,20 @@ func (m *NatInfoManager) GetByName(name string) (*Info, bool) {
 	return nil, false
 }
 
-func (m *NatInfoManager) DirectConnect(addr net.Addr) error {
+func (m *NatInfoManager) DirectConnect(addr net.Addr) (*Info, error) {
 	conn, err := DirectConnect(context.Background(), addr)
 	if err != nil {
 		logger.Sugar.Warnf("连接 %s 失败: %s", addr.String(), err)
-		return err
+		return nil, err
 	}
 
-	_, err = m.Register(conn, 1, nil)
+	info, err := m.Register(conn, 1, nil)
 	if err != nil {
 		logger.Sugar.Error(err)
-		return err
+		return nil, err
 	}
 
-	return nil
+	return info, err
 }
 
 func (m *NatInfoManager) JettyConnect(from string, to string) error {
@@ -311,7 +311,7 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 			DataStream: make(map[uint64]*quic.Stream),
 			WaitStream: make(map[uint64]chan *quic.Stream),
 		},
-		Forwards: make(map[uuid.UUID]*Forward),
+		Forwards: make(map[string]*Forward),
 
 		ctx:    ctx,
 		cancel: cancel,
@@ -437,7 +437,7 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 		if err != nil {
 			return err
 		}
-		err = m.DirectConnect(ad)
+		_, err = m.DirectConnect(ad)
 		if err != nil {
 			return err
 		}

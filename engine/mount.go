@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -133,7 +132,7 @@ func (s *CoreGrpcServer) StopOnForwardServer(c context.Context, r *core_grpc.Sto
 		return nil, errors.New("未找到用户")
 	}
 
-	err := info.StopForwardByID(uuid.UUID(r.UUID))
+	err := info.StopForwardByID(r.UUID)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +171,7 @@ func (s *CoreGrpcServer) DirectConnect(c context.Context, r *core_grpc.DirectCon
 		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("Error:%v", err)}, err
 	}
 
-	err = s.coreMgr.DirectConnect(addr)
+	_, err = s.coreMgr.DirectConnect(addr)
 	if err != nil {
 		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("Error:%v", err)}, err
 	}
@@ -357,10 +356,19 @@ func (s *CoreGrpcServer) StartForwardByName(c context.Context, r *core_grpc.Star
 		},
 	}
 
-	err := info.StartForward(f)
+	_, err := info.StartForward(f)
 	if err != nil {
 		return nil, err
 	}
 
 	return nil, nil
+}
+
+func (s *CoreGrpcServer) RelayConnect(c context.Context, r *core_grpc.RelayConnectRequest) (*core_grpc.BaseResponse, error) {
+	err := s.coreMgr.RelayConnect(r.ToPubKey, r.RelayPubKey)
+	if err != nil {
+		return nil, err
+	}
+
+	return &core_grpc.BaseResponse{Success: true}, nil
 }

@@ -110,6 +110,15 @@ func (m *bashMrg) StartTun(name string) error {
 	return nil
 }
 
+func (m *bashMrg) StartRelayConnect(relayPubKey string, toPubKey string) error {
+	_, err := m.client.RelayConnect(m.ctx, &core_grpc.RelayConnectRequest{
+		RelayPubKey: relayPubKey,
+		ToPubKey:    toPubKey,
+	})
+
+	return err
+}
+
 func isValidAddr(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
