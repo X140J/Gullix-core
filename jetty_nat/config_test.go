@@ -9,7 +9,7 @@ import (
 
 // 用白名单模式启动时，独立 whitelist 文件中的条目必须被正确加载并放行，
 // 不能 panic，也不能把所有人拒之门外。
-func TestLoadOrCreateConfigPopulatesWhitelist(t *testing.T) {
+func TestLoadConfigPopulatesWhitelist(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	path := filepath.Join(dir, "core.ini")
@@ -26,9 +26,9 @@ func TestLoadOrCreateConfigPopulatesWhitelist(t *testing.T) {
 		t.Fatalf("写入临时配置失败: %v", err)
 	}
 
-	cfg, err := LoadOrCreateConfig(path)
+	cfg, err := LoadConfig(path)
 	if err != nil {
-		t.Fatalf("LoadOrCreateConfig 返回错误: %v", err)
+		t.Fatalf("LoadConfig 返回错误: %v", err)
 	}
 
 	if !cfg.Common.WhiteListMode {
@@ -49,7 +49,7 @@ func TestLoadOrCreateConfigPopulatesWhitelist(t *testing.T) {
 }
 
 // 同一个配置文件重复加载必须得到相同结果（幂等），且不 panic。
-func TestLoadOrCreateConfigIsIdempotent(t *testing.T) {
+func TestLoadConfigIsIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	path := filepath.Join(dir, "core.ini")
@@ -57,10 +57,10 @@ func TestLoadOrCreateConfigIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := LoadOrCreateConfig(path); err != nil {
+	if _, err := LoadConfig(path); err != nil {
 		t.Fatalf("首次加载配置失败: %v", err)
 	}
-	second, err := LoadOrCreateConfig(path)
+	second, err := LoadConfig(path)
 	if err != nil {
 		t.Fatalf("二次加载配置失败: %v", err)
 	}

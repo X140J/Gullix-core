@@ -12,7 +12,7 @@ import (
 
 func TestMissingConfigDoesNotCreateFiles(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "core.ini")
-	_, err := LoadOrCreateConfig(path)
+	_, err := LoadConfig(path)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected missing configuration error, got %v", err)
 	}
@@ -42,8 +42,7 @@ func TestStartupConfigValidationDoesNotRewriteInput(t *testing.T) {
 		{"missing-name", strings.Replace(valid, "name = node-a", "name = null", 1), "CommonConfig.name"},
 		{"invalid-port", strings.Replace(valid, "listenPort = 5502", "listenPort = 0", 1), "CommonConfig.listenPort"},
 		{"remote-ipc", strings.Replace(valid, "127.0.0.1:9000", "0.0.0.0:9000", 1), "CommonConfig.CoreGRPCAddr"},
-		{"missing-key", strings.Replace(valid, "PublicKey = ", "IgnoredPublicKey = ", 1), "KeyConfig.PublicKey"},
-		{"missing-passkey", strings.Replace(valid, "PassKey = local-test-key", "PassKey =", 1), "KeyConfig.PassKey"},
+
 		{"invalid-private", strings.Replace(valid, "PrivateKey = ", "PrivateKey = secret-invalid-", 1), "KeyConfig.PrivateKey"},
 		{"invalid-bool", strings.Replace(valid, "WhiteListMode = false", "WhiteListMode = banana", 1), "解析"},
 		{"mismatched-key", replacePrivateKey(valid, otherPrivate), "KeyConfig.PrivateKey"},
@@ -56,7 +55,7 @@ func TestStartupConfigValidationDoesNotRewriteInput(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.text), 0600); err != nil {
 				t.Fatal(err)
 			}
-			_, err := LoadOrCreateConfig(path)
+			_, err := LoadConfig(path)
 			if err == nil || !strings.Contains(err.Error(), tc.field) {
 				t.Fatalf("expected field %s, got %v", tc.field, err)
 			}
@@ -92,7 +91,7 @@ func TestValidConfigLoadsWithoutSideEffects(t *testing.T) {
 	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := LoadOrCreateConfig(path)
+	cfg, err := LoadConfig(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,6 +101,66 @@ func TestValidConfigLoadsWithoutSideEffects(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		t.Fatal("read-only loading created files")
+	}
+}
+
+func TestLoadConfigGeneratesMissingCredentials(t *testing.T) {
+	for _, missing := range []string{"PublicKey", "PrivateKey", "PassKey", "all"} {
+		t.Run(missing, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := os.Mkdir("config", 0700); err != nil {
+				t.Fatal(err)
+			}
+			valid := startupConfigText(t)
+			if err := os.WriteFile(ConfigPath, []byte(valid), 0600); err != nil {
+				t.Fatal(err)
+			}
+			original, err := LoadConfig(ConfigPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := valid
+			for _, key := range []string{"PublicKey", "PrivateKey", "PassKey"} {
+				if missing == key || missing == "all" {
+					text = strings.Replace(text, key+" = ", "Ignored"+key+" = ", 1)
+				}
+			}
+			if err := os.WriteFile(ConfigPath, []byte(text), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := LoadConfig(ConfigPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("generated credentials are invalid: %v", err)
+			}
+			if missing == "PassKey" {
+				if cfg.Key.PublicKey != original.Key.PublicKey || cfg.Key.PrivateKey != original.Key.PrivateKey {
+					t.Fatal("generating a passkey replaced the existing identity")
+				}
+			} else if missing != "all" && cfg.Key.PassKey != original.Key.PassKey {
+				t.Fatal("generating an identity replaced the existing passkey")
+			}
+			persisted, err := os.ReadFile(ConfigPath)
+			if err != nil || string(persisted) == text {
+				t.Fatal("generated credentials were not saved")
+			}
+			reloaded, err := LoadConfig(ConfigPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reloaded.Key != cfg.Key {
+				t.Fatal("saved credentials changed after reload")
+			}
+			after, err := os.ReadFile(ConfigPath)
+			if err != nil || string(after) != string(persisted) {
+				t.Fatal("reloading complete credentials rewrote the configuration")
+			}
+			if cfg.Common != original.Common {
+				t.Fatal("credential generation changed common configuration")
+			}
+		})
 	}
 }
 

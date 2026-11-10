@@ -52,21 +52,72 @@ func TestLoadMissingConfigDoesNotCreate(t *testing.T) {
 	}
 }
 
-func TestLoadMissingKeyDoesNotGenerateOrRewrite(t *testing.T) {
-	path, text := loadFixture(t, "127.0.0.1:9000")
+func TestLoadGeneratesMissingKeyAndStarts(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path, text := loadFixture(t, addr)
 	text = strings.Replace(text, "PublicKey = ", "IgnoredPublicKey = ", 1)
 	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
+	previous := JettyNat.GetManager()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_, err := Load(ctx, cancel)
-	if err == nil {
-		t.Fatal("startup silently generated identity")
+	wg, err := Load(ctx, cancel)
+	if err != nil {
+		t.Fatal(err)
 	}
-	got, readErr := os.ReadFile(path)
-	if readErr != nil || string(got) != text {
-		t.Fatal("startup rewrote the configuration")
+	manager := JettyNat.GetManager()
+	t.Cleanup(func() {
+		cancel()
+		if manager != nil {
+			manager.Cancel()
+			if manager.QUICTransport != nil {
+				_ = manager.QUICTransport.Close()
+			}
+		}
+		if wg != nil {
+			done := make(chan struct{})
+			go func() { wg.Wait(); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Error("shutdown stuck after credential generation")
+			}
+		}
+		JettyNat.SetManager(previous)
+	})
+	if manager == nil {
+		t.Fatal("startup did not initialize a manager")
+	}
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatalf("control listener unavailable after credential generation: %v", err)
+	}
+	_ = conn.Close()
+	persisted, err := os.ReadFile(path)
+	if err != nil || string(persisted) == text {
+		t.Fatal("startup did not persist generated credentials")
+	}
+	cfg, err := JettyNat.LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("generated identity is invalid: %v", err)
+	}
+	if cfg.Key != manager.Config.Key || cfg.Key.PassKey != "test-local-key" {
+		t.Fatal("persisted credentials differ from the running manager or replaced the passkey")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(persisted) {
+		t.Fatal("reloading generated credentials rewrote the configuration")
 	}
 }
 
