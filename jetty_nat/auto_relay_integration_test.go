@@ -1,0 +1,194 @@
+package JettyNat
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"core/auth"
+)
+
+type relayNodeAddress struct {
+	Key   string
+	Addr  string
+	Error string
+}
+
+// Each process owns its production manager: the application uses a global
+// manager in its RPC handlers, so separate processes are needed for real peers.
+func TestAutoRelayNodeProcess(t *testing.T) {
+	if os.Getenv("GULLIX_RELAY_TEST_NODE") != "1" {
+		return
+	}
+	t.Chdir(os.Getenv("GULLIX_RELAY_TEST_DIR"))
+	m := relayIntegrationManager(t)
+	address := relayNodeAddress{Key: m.Config.Key.PublicKey, Addr: "127.0.0.1:" + m.Config.Common.ListenPort}
+	if err := json.NewEncoder(os.Stdout).Encode(address); err != nil {
+		t.Fatal(err)
+	}
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		var request relayNodeAddress
+		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
+			t.Fatal(err)
+		}
+		addr, err := net.ResolveUDPAddr("udp", request.Addr)
+		if err == nil {
+			_, err = m.DirectConnect(addr)
+		}
+		result := relayNodeAddress{}
+		if err != nil {
+			result.Error = err.Error()
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func relayIntegrationManager(t *testing.T) *NatInfoManager {
+	t.Helper()
+	pub, priv, err := auth.GenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := socket.LocalAddr().(*net.UDPAddr).Port
+	_ = socket.Close()
+	m, err := CreatManager(&AppConfig{
+		Key:    KeyConfig{PublicKey: pub, PrivateKey: priv, PassKey: "relay-test-only"},
+		Common: CommonConfig{Name: fmt.Sprintf("node-%d", port), ListenPort: fmt.Sprint(port), CoreGRPCAddr: "127.0.0.1:9000"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Cancel(); _ = m.QUICTransport.Close() })
+	return m
+}
+
+func TestAutoRelayConnectThreeNodes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("three-process QUIC integration")
+	}
+	// Isolate the source manager too: background registration/history workers
+	// must not outlive this fixture and touch the next test's working directory.
+	if os.Getenv("GULLIX_RELAY_TEST_SOURCE") != "1" {
+		executable, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, executable, "-test.run=^TestAutoRelayConnectThreeNodes$", "-test.v", "-test.timeout=30s")
+		cmd.Env = append(os.Environ(), "GULLIX_RELAY_TEST_SOURCE=1")
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("three-node integration: %v\n%s", err, output)
+		}
+		t.Logf("%s", output)
+		return
+	}
+	t.Chdir(t.TempDir())
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	type child struct {
+		address relayNodeAddress
+		command func(relayNodeAddress)
+	}
+	start := func() child {
+		executable, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		logFile, err := os.Create(filepath.Join(dir, "stderr.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(ctx, executable, "-test.run=^TestAutoRelayNodeProcess$", "-test.timeout=24s")
+		cmd.Env = append(os.Environ(), "GULLIX_RELAY_TEST_NODE=1", "GULLIX_RELAY_TEST_DIR="+dir)
+		cmd.Stderr = logFile
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = in.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait(); _ = logFile.Close() })
+		// Ignore production console messages and decode only our JSON responses.
+		lines := make(chan relayNodeAddress, 2)
+		go func() {
+			defer close(lines)
+			scanner := bufio.NewScanner(out)
+			for scanner.Scan() {
+				var result relayNodeAddress
+				if strings.HasPrefix(scanner.Text(), "{") && json.Unmarshal(scanner.Bytes(), &result) == nil {
+					select {
+					case lines <- result:
+					case <-ctx.Done():
+						return
+					}
+				}
+			}
+		}()
+		read := func() relayNodeAddress {
+			select {
+			case result, ok := <-lines:
+				if !ok {
+					t.Fatal("node exited before response; inspect test stderr log")
+				}
+				if result.Error != "" {
+					t.Fatal(result.Error)
+				}
+				return result
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			return relayNodeAddress{}
+		}
+		return child{address: read(), command: func(request relayNodeAddress) {
+			if err := json.NewEncoder(in).Encode(request); err != nil {
+				t.Fatal(err)
+			}
+			read()
+		}}
+	}
+	target, relay := start(), start()
+	relay.command(target.address)
+	m := relayIntegrationManager(t)
+	addr, err := net.ResolveUDPAddr("udp", relay.address.Addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DirectConnect(addr); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AutoRelayConnect(target.address.Key); err != nil {
+		t.Fatal(err)
+	}
+	peer, ok := m.GetInfoByPubKey(target.address.Key)
+	if !ok || !peer.IsRelay() || peer.GetStatus() != "Online" {
+		t.Fatal("relayed target is not online")
+	}
+	rtt, err := peer.MeasureLatency(ctx, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("three real nodes: selected relay %s, target online, application RTT %s", relay.address.Key, rtt)
+}

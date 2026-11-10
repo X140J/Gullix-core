@@ -173,6 +173,10 @@ message RelayConnectRequest {
   string ToPubKey = 2;
 }
 
+message AutoRelayRequest {
+  string ToPubKey = 1;
+}
+
 service CoreEngine {
   // 状态查询类
   rpc GetViewInfo (NullRequest) returns (GetViewInfoResponse);
@@ -202,6 +206,7 @@ service CoreEngine {
   rpc StartTunMode (GetInfoByNameRequest) returns (BaseResponse);
   rpc ToPubKeyConnect(ToPubKeyConnectRequest) returns (BaseResponse);
   rpc RelayConnect(RelayConnectRequest) returns (BaseResponse);
+  rpc AutoRelayConnect(AutoRelayRequest) returns (BaseResponse);
 
   // 订阅类
   rpc SubscribeConnect (SubscribeConnectRequest) returns (stream InfoConnected);

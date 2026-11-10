@@ -112,10 +112,20 @@ message RelayRequest {
   string ForwardId = 3;
   string ToPubKey = 1;
   string FromPubKey = 2;
+  bool RequireDirect = 4; // 自动选路只使用已有直连，不发起发现或多层中继
 }
 
 message RelayConnectIncomingRequest {
   string ForwardId = 1;
+}
+
+message AutoRelayConnectRequest {
+  string ToPubKey = 3;
+}
+
+message AutoRelayConnectRespown {
+  string ToPubKey = 2;
+  int64 TargetRttNs = 3; // 中继到目标的一次实时 RTT，0 也是有效样本
 }
 
 service ControlService {
@@ -135,4 +145,6 @@ service ControlService {
   rpc ForwardStream(ForwardStreamRequest) returns (BaseRespown);
   rpc ToRelayRequest(RelayRequest) returns (BaseRespown);
   rpc RelayConnectIncoming(RelayConnectIncomingRequest) returns (BaseRespown);
+  rpc AutoRelayConnect(AutoRelayConnectRequest) returns (AutoRelayConnectRespown);
+  rpc StopForward(ForwardRespown) returns (BaseRespown);
 }

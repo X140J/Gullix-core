@@ -68,9 +68,16 @@ func (f *Forward) ToDTO() *core_grpc.ForwardDTO {
 }
 
 func (info *Info) StartForward(data *Forward) (string, error) {
-	r, err := info.grpcClient.StartForward(info.ctx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO()})
+	return info.startForward(info.ctx, data)
+}
+
+func (info *Info) startForward(ctx context.Context, data *Forward) (string, error) {
+	r, err := info.grpcClient.StartForward(ctx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO()})
 	if err != nil {
 		return "", err
+	}
+	if r == nil || len(r.ForwardId) == 0 {
+		return "", errors.New("未返回转发 ID")
 	}
 
 	uid := string(r.ForwardId)

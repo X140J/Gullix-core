@@ -119,6 +119,12 @@ func (m *bashMrg) StartRelayConnect(relayPubKey string, toPubKey string) error {
 	return err
 }
 
+func (m *bashMrg) StartAutoRelayConnect(toPubKey string) error {
+	_, err := m.client.AutoRelayConnect(m.ctx, &core_grpc.AutoRelayRequest{ToPubKey: toPubKey})
+
+	return err
+}
+
 func isValidAddr(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {

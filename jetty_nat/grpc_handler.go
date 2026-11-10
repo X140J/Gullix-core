@@ -456,8 +456,13 @@ func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.Forw
 }
 
 func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.RelayRequest) (*jetty_grpc.BaseRespown, error) {
-
+	if r == nil || j.info == nil {
+		return nil, errors.New("无效中继请求")
+	}
 	info, ok := NatInfoMgr.GetInfoByPubKey(r.ToPubKey)
+	if r.RequireDirect && (!directOnlinePeer(j.info) || !ok || !directOnlinePeer(info) || info == j.info) {
+		return nil, errors.New("自动中继只允许两端均为在线直连节点")
+	}
 	if !ok {
 		err := NatInfoMgr.ToPubKeyConnect(r.ToPubKey)
 		if err != nil {
@@ -473,20 +478,25 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 		return nil, fmt.Errorf("未找到转发: %s", r.ForwardId)
 	}
 
-	id, err := info.StartForward(&Forward{
+	forward := &Forward{
 		Name: fmt.Sprintf("%s-relay->%s", NatInfoMgr.Config.Key.PublicKey, r.ToPubKey),
 		Info: ForwardInfo{
 			LAddr: f.Info.RAddr,
 			RAddr: "127.0.0.1:0",
 			Proto: "udp",
 		},
-	})
+	}
+	id, err := info.startForward(c, forward)
 	if err != nil {
 		return nil, fmt.Errorf("向目标开启中继失败: %s", err)
 	}
 
-	_, err = info.grpcClient.RelayConnectIncoming(c, &jetty_grpc.RelayConnectIncomingRequest{ForwardId: id})
+	response, err := info.grpcClient.RelayConnectIncoming(c, &jetty_grpc.RelayConnectIncomingRequest{ForwardId: id})
+	if err == nil && (response == nil || !response.Success) {
+		err = errors.New("目标未确认中继连接")
+	}
 	if err != nil {
+		info.stopRemoteForward(id)
 		return nil, fmt.Errorf("目标出错: %s", err)
 	}
 
@@ -504,13 +514,12 @@ func (j *jettyControlServer) RelayConnectIncoming(c context.Context, r *jetty_gr
 		return nil, fmt.Errorf("RAddr %s 出错: %s", f.Info.RAddr, err)
 	}
 
-	info, err := NatInfoMgr.DirectConnect(addr)
+	info, err := NatInfoMgr.connectRelayIncoming(c, addr)
 	if err != nil {
 		return nil, fmt.Errorf("连接失败: %s", err)
 	}
 
 	info.SetRelay(true)
-	//todo:同步relay方法
 
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }

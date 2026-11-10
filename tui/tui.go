@@ -436,6 +436,17 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
+				Name:        "autoRelayConnect",
+				Description: "To use a auto choose relay to connect a peer, e.g. /relayConnect <ToPubKey>",
+				Handler: func(args string) {
+					err := manager.StartAutoRelayConnect(args)
+					if err != nil {
+						uiMessage(tui.RoleSystem, fmt.Sprintf("Relay connect failed: %s", err))
+					}
+				},
+			},
+
+			{
 				Name: "exit", Description: "Quit", Handler: func(_ string) {
 					shutdown()
 				},

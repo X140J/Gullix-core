@@ -42,6 +42,7 @@ const (
 	CoreEngine_StartTunMode_FullMethodName          = "/JettyNat.CoreEngine/StartTunMode"
 	CoreEngine_ToPubKeyConnect_FullMethodName       = "/JettyNat.CoreEngine/ToPubKeyConnect"
 	CoreEngine_RelayConnect_FullMethodName          = "/JettyNat.CoreEngine/RelayConnect"
+	CoreEngine_AutoRelayConnect_FullMethodName      = "/JettyNat.CoreEngine/AutoRelayConnect"
 	CoreEngine_SubscribeConnect_FullMethodName      = "/JettyNat.CoreEngine/SubscribeConnect"
 	CoreEngine_SubscribeForward_FullMethodName      = "/JettyNat.CoreEngine/SubscribeForward"
 	CoreEngine_SubscribeCurrentSpeed_FullMethodName = "/JettyNat.CoreEngine/SubscribeCurrentSpeed"
@@ -78,6 +79,7 @@ type CoreEngineClient interface {
 	StartTunMode(ctx context.Context, in *GetInfoByNameRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	ToPubKeyConnect(ctx context.Context, in *ToPubKeyConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	RelayConnect(ctx context.Context, in *RelayConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error)
+	AutoRelayConnect(ctx context.Context, in *AutoRelayRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	// 订阅类
 	SubscribeConnect(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InfoConnected], error)
 	SubscribeForward(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NewForwardMsg], error)
@@ -323,6 +325,16 @@ func (c *coreEngineClient) RelayConnect(ctx context.Context, in *RelayConnectReq
 	return out, nil
 }
 
+func (c *coreEngineClient) AutoRelayConnect(ctx context.Context, in *AutoRelayRequest, opts ...grpc.CallOption) (*BaseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseResponse)
+	err := c.cc.Invoke(ctx, CoreEngine_AutoRelayConnect_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *coreEngineClient) SubscribeConnect(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InfoConnected], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &CoreEngine_ServiceDesc.Streams[0], CoreEngine_SubscribeConnect_FullMethodName, cOpts...)
@@ -429,6 +441,7 @@ type CoreEngineServer interface {
 	StartTunMode(context.Context, *GetInfoByNameRequest) (*BaseResponse, error)
 	ToPubKeyConnect(context.Context, *ToPubKeyConnectRequest) (*BaseResponse, error)
 	RelayConnect(context.Context, *RelayConnectRequest) (*BaseResponse, error)
+	AutoRelayConnect(context.Context, *AutoRelayRequest) (*BaseResponse, error)
 	// 订阅类
 	SubscribeConnect(*SubscribeConnectRequest, grpc.ServerStreamingServer[InfoConnected]) error
 	SubscribeForward(*SubscribeConnectRequest, grpc.ServerStreamingServer[NewForwardMsg]) error
@@ -512,6 +525,9 @@ func (UnimplementedCoreEngineServer) ToPubKeyConnect(context.Context, *ToPubKeyC
 }
 func (UnimplementedCoreEngineServer) RelayConnect(context.Context, *RelayConnectRequest) (*BaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RelayConnect not implemented")
+}
+func (UnimplementedCoreEngineServer) AutoRelayConnect(context.Context, *AutoRelayRequest) (*BaseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AutoRelayConnect not implemented")
 }
 func (UnimplementedCoreEngineServer) SubscribeConnect(*SubscribeConnectRequest, grpc.ServerStreamingServer[InfoConnected]) error {
 	return status.Error(codes.Unimplemented, "method SubscribeConnect not implemented")
@@ -960,6 +976,24 @@ func _CoreEngine_RelayConnect_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CoreEngine_AutoRelayConnect_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AutoRelayRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreEngineServer).AutoRelayConnect(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreEngine_AutoRelayConnect_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreEngineServer).AutoRelayConnect(ctx, req.(*AutoRelayRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CoreEngine_SubscribeConnect_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(SubscribeConnectRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -1102,6 +1136,10 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RelayConnect",
 			Handler:    _CoreEngine_RelayConnect_Handler,
+		},
+		{
+			MethodName: "AutoRelayConnect",
+			Handler:    _CoreEngine_AutoRelayConnect_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

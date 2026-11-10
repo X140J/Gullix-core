@@ -372,3 +372,12 @@ func (s *CoreGrpcServer) RelayConnect(c context.Context, r *core_grpc.RelayConne
 
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
+
+func (s *CoreGrpcServer) AutoRelayConnect(c context.Context, r *core_grpc.AutoRelayRequest) (*core_grpc.BaseResponse, error) {
+	err := s.coreMgr.AutoRelayConnect(r.ToPubKey)
+	if err != nil {
+		return nil, err
+	}
+
+	return &core_grpc.BaseResponse{Success: true}, nil
+}

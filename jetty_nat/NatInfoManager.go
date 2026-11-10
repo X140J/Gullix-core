@@ -19,7 +19,6 @@ package JettyNat
 
 import (
 	"context"
-	"core/jetty_grpc"
 	"core/logger"
 	"fmt"
 	"net"
@@ -354,26 +353,6 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 		his := ExtractToHistory(info)
 		if err := his.SaveHistoryToTmpJSON(); err != nil {
 			logger.Sugar.Error(err)
-		}
-	}()
-
-	go func() {
-		if m.Config.Tun.On {
-			resp, err := info.grpcClient.DoTunMode(info.ctx, &jetty_grpc.BaseRespown{Success: m.Config.Tun.On})
-			if err != nil {
-				return
-			}
-			if resp == nil {
-				return
-			}
-
-			if resp.Success {
-				err := info.StartTunMode()
-				if err != nil {
-					logger.Sugar.Warnf("自动开启组网失败 %s", err)
-					return
-				}
-			}
 		}
 	}()
 

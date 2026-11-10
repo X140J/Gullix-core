@@ -1122,6 +1122,7 @@ type RelayRequest struct {
 	ForwardId     string                 `protobuf:"bytes,3,opt,name=ForwardId,proto3" json:"ForwardId,omitempty"`
 	ToPubKey      string                 `protobuf:"bytes,1,opt,name=ToPubKey,proto3" json:"ToPubKey,omitempty"`
 	FromPubKey    string                 `protobuf:"bytes,2,opt,name=FromPubKey,proto3" json:"FromPubKey,omitempty"`
+	RequireDirect bool                   `protobuf:"varint,4,opt,name=RequireDirect,proto3" json:"RequireDirect,omitempty"` // 自动选路只使用已有直连，不发起发现或多层中继
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1177,6 +1178,13 @@ func (x *RelayRequest) GetFromPubKey() string {
 	return ""
 }
 
+func (x *RelayRequest) GetRequireDirect() bool {
+	if x != nil {
+		return x.RequireDirect
+	}
+	return false
+}
+
 type RelayConnectIncomingRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ForwardId     string                 `protobuf:"bytes,1,opt,name=ForwardId,proto3" json:"ForwardId,omitempty"`
@@ -1219,6 +1227,102 @@ func (x *RelayConnectIncomingRequest) GetForwardId() string {
 		return x.ForwardId
 	}
 	return ""
+}
+
+type AutoRelayConnectRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ToPubKey      string                 `protobuf:"bytes,3,opt,name=ToPubKey,proto3" json:"ToPubKey,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AutoRelayConnectRequest) Reset() {
+	*x = AutoRelayConnectRequest{}
+	mi := &file_jetty_grpc_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AutoRelayConnectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AutoRelayConnectRequest) ProtoMessage() {}
+
+func (x *AutoRelayConnectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_jetty_grpc_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AutoRelayConnectRequest.ProtoReflect.Descriptor instead.
+func (*AutoRelayConnectRequest) Descriptor() ([]byte, []int) {
+	return file_jetty_grpc_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *AutoRelayConnectRequest) GetToPubKey() string {
+	if x != nil {
+		return x.ToPubKey
+	}
+	return ""
+}
+
+type AutoRelayConnectRespown struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ToPubKey      string                 `protobuf:"bytes,2,opt,name=ToPubKey,proto3" json:"ToPubKey,omitempty"`
+	TargetRttNs   int64                  `protobuf:"varint,3,opt,name=TargetRttNs,proto3" json:"TargetRttNs,omitempty"` // 中继到目标的一次实时 RTT，0 也是有效样本
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AutoRelayConnectRespown) Reset() {
+	*x = AutoRelayConnectRespown{}
+	mi := &file_jetty_grpc_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AutoRelayConnectRespown) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AutoRelayConnectRespown) ProtoMessage() {}
+
+func (x *AutoRelayConnectRespown) ProtoReflect() protoreflect.Message {
+	mi := &file_jetty_grpc_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AutoRelayConnectRespown.ProtoReflect.Descriptor instead.
+func (*AutoRelayConnectRespown) Descriptor() ([]byte, []int) {
+	return file_jetty_grpc_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *AutoRelayConnectRespown) GetToPubKey() string {
+	if x != nil {
+		return x.ToPubKey
+	}
+	return ""
+}
+
+func (x *AutoRelayConnectRespown) GetTargetRttNs() int64 {
+	if x != nil {
+		return x.TargetRttNs
+	}
+	return 0
 }
 
 var File_jetty_grpc_proto protoreflect.FileDescriptor
@@ -1301,15 +1405,22 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\tForwardId\x18\x01 \x01(\fR\tForwardId\"P\n" +
 	"\x14ForwardStreamRequest\x12\x1a\n" +
 	"\bStreamID\x18\x01 \x01(\x04R\bStreamID\x12\x1c\n" +
-	"\tForwardId\x18\x02 \x01(\tR\tForwardId\"h\n" +
+	"\tForwardId\x18\x02 \x01(\tR\tForwardId\"\x8e\x01\n" +
 	"\fRelayRequest\x12\x1c\n" +
 	"\tForwardId\x18\x03 \x01(\tR\tForwardId\x12\x1a\n" +
 	"\bToPubKey\x18\x01 \x01(\tR\bToPubKey\x12\x1e\n" +
 	"\n" +
 	"FromPubKey\x18\x02 \x01(\tR\n" +
-	"FromPubKey\";\n" +
+	"FromPubKey\x12$\n" +
+	"\rRequireDirect\x18\x04 \x01(\bR\rRequireDirect\";\n" +
 	"\x1bRelayConnectIncomingRequest\x12\x1c\n" +
-	"\tForwardId\x18\x01 \x01(\tR\tForwardId2\x96\t\n" +
+	"\tForwardId\x18\x01 \x01(\tR\tForwardId\"5\n" +
+	"\x17AutoRelayConnectRequest\x12\x1a\n" +
+	"\bToPubKey\x18\x03 \x01(\tR\bToPubKey\"W\n" +
+	"\x17AutoRelayConnectRespown\x12\x1a\n" +
+	"\bToPubKey\x18\x02 \x01(\tR\bToPubKey\x12 \n" +
+	"\vTargetRttNs\x18\x03 \x01(\x03R\vTargetRttNs2\xb0\n" +
+	"\n" +
 	"\x0eControlService\x129\n" +
 	"\vSendCommand\x12\x14.JettyNat.ControlMsg\x1a\x14.JettyNat.ControlMsg\x124\n" +
 	"\x04Test\x12\x15.JettyNat.BaseRespown\x1a\x15.JettyNat.BaseRespown\x12;\n" +
@@ -1326,7 +1437,9 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\fStartForward\x12\x18.JettyNat.ForwardRequest\x1a\x18.JettyNat.ForwardRespown\x12F\n" +
 	"\rForwardStream\x12\x1e.JettyNat.ForwardStreamRequest\x1a\x15.JettyNat.BaseRespown\x12?\n" +
 	"\x0eToRelayRequest\x12\x16.JettyNat.RelayRequest\x1a\x15.JettyNat.BaseRespown\x12T\n" +
-	"\x14RelayConnectIncoming\x12%.JettyNat.RelayConnectIncomingRequest\x1a\x15.JettyNat.BaseRespownB\x19Z\x17./jetty_grpc;jetty_grpcb\x06proto3"
+	"\x14RelayConnectIncoming\x12%.JettyNat.RelayConnectIncomingRequest\x1a\x15.JettyNat.BaseRespown\x12X\n" +
+	"\x10AutoRelayConnect\x12!.JettyNat.AutoRelayConnectRequest\x1a!.JettyNat.AutoRelayConnectRespown\x12>\n" +
+	"\vStopForward\x12\x18.JettyNat.ForwardRespown\x1a\x15.JettyNat.BaseRespownB\x19Z\x17./jetty_grpc;jetty_grpcb\x06proto3"
 
 var (
 	file_jetty_grpc_proto_rawDescOnce sync.Once
@@ -1340,7 +1453,7 @@ func file_jetty_grpc_proto_rawDescGZIP() []byte {
 	return file_jetty_grpc_proto_rawDescData
 }
 
-var file_jetty_grpc_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_jetty_grpc_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_jetty_grpc_proto_goTypes = []any{
 	(*ControlMsg)(nil),                  // 0: JettyNat.ControlMsg
 	(*BaseRespown)(nil),                 // 1: JettyNat.BaseRespown
@@ -1364,6 +1477,8 @@ var file_jetty_grpc_proto_goTypes = []any{
 	(*ForwardStreamRequest)(nil),        // 19: JettyNat.ForwardStreamRequest
 	(*RelayRequest)(nil),                // 20: JettyNat.RelayRequest
 	(*RelayConnectIncomingRequest)(nil), // 21: JettyNat.RelayConnectIncomingRequest
+	(*AutoRelayConnectRequest)(nil),     // 22: JettyNat.AutoRelayConnectRequest
+	(*AutoRelayConnectRespown)(nil),     // 23: JettyNat.AutoRelayConnectRespown
 }
 var file_jetty_grpc_proto_depIdxs = []int32{
 	10, // 0: JettyNat.GetForwardServersRespown.list:type_name -> JettyNat.ForwardServer
@@ -1384,24 +1499,28 @@ var file_jetty_grpc_proto_depIdxs = []int32{
 	19, // 15: JettyNat.ControlService.ForwardStream:input_type -> JettyNat.ForwardStreamRequest
 	20, // 16: JettyNat.ControlService.ToRelayRequest:input_type -> JettyNat.RelayRequest
 	21, // 17: JettyNat.ControlService.RelayConnectIncoming:input_type -> JettyNat.RelayConnectIncomingRequest
-	0,  // 18: JettyNat.ControlService.SendCommand:output_type -> JettyNat.ControlMsg
-	1,  // 19: JettyNat.ControlService.Test:output_type -> JettyNat.BaseRespown
-	2,  // 20: JettyNat.ControlService.GetPeerInfo:output_type -> JettyNat.GetPeerInfoRespown
-	4,  // 21: JettyNat.ControlService.AuthChallenge:output_type -> JettyNat.AuthChallengeRespown
-	6,  // 22: JettyNat.ControlService.ToJettyConnect:output_type -> JettyNat.ToJettyConnectRespown
-	8,  // 23: JettyNat.ControlService.JettyConnectIncoming:output_type -> JettyNat.JettyConnectIncomingRespown
-	9,  // 24: JettyNat.ControlService.GetConnections:output_type -> JettyNat.GetConnectionsRespown
-	11, // 25: JettyNat.ControlService.GetForwardServers:output_type -> JettyNat.GetForwardServersRespown
-	1,  // 26: JettyNat.ControlService.DoTunMode:output_type -> JettyNat.BaseRespown
-	16, // 27: JettyNat.ControlService.StartTunMode:output_type -> JettyNat.StartTunModeRespown
-	15, // 28: JettyNat.ControlService.JettyPubConnect:output_type -> JettyNat.JettyPubConnectRespown
-	0,  // 29: JettyNat.ControlService.TunnelStream:output_type -> JettyNat.ControlMsg
-	18, // 30: JettyNat.ControlService.StartForward:output_type -> JettyNat.ForwardRespown
-	1,  // 31: JettyNat.ControlService.ForwardStream:output_type -> JettyNat.BaseRespown
-	1,  // 32: JettyNat.ControlService.ToRelayRequest:output_type -> JettyNat.BaseRespown
-	1,  // 33: JettyNat.ControlService.RelayConnectIncoming:output_type -> JettyNat.BaseRespown
-	18, // [18:34] is the sub-list for method output_type
-	2,  // [2:18] is the sub-list for method input_type
+	22, // 18: JettyNat.ControlService.AutoRelayConnect:input_type -> JettyNat.AutoRelayConnectRequest
+	18, // 19: JettyNat.ControlService.StopForward:input_type -> JettyNat.ForwardRespown
+	0,  // 20: JettyNat.ControlService.SendCommand:output_type -> JettyNat.ControlMsg
+	1,  // 21: JettyNat.ControlService.Test:output_type -> JettyNat.BaseRespown
+	2,  // 22: JettyNat.ControlService.GetPeerInfo:output_type -> JettyNat.GetPeerInfoRespown
+	4,  // 23: JettyNat.ControlService.AuthChallenge:output_type -> JettyNat.AuthChallengeRespown
+	6,  // 24: JettyNat.ControlService.ToJettyConnect:output_type -> JettyNat.ToJettyConnectRespown
+	8,  // 25: JettyNat.ControlService.JettyConnectIncoming:output_type -> JettyNat.JettyConnectIncomingRespown
+	9,  // 26: JettyNat.ControlService.GetConnections:output_type -> JettyNat.GetConnectionsRespown
+	11, // 27: JettyNat.ControlService.GetForwardServers:output_type -> JettyNat.GetForwardServersRespown
+	1,  // 28: JettyNat.ControlService.DoTunMode:output_type -> JettyNat.BaseRespown
+	16, // 29: JettyNat.ControlService.StartTunMode:output_type -> JettyNat.StartTunModeRespown
+	15, // 30: JettyNat.ControlService.JettyPubConnect:output_type -> JettyNat.JettyPubConnectRespown
+	0,  // 31: JettyNat.ControlService.TunnelStream:output_type -> JettyNat.ControlMsg
+	18, // 32: JettyNat.ControlService.StartForward:output_type -> JettyNat.ForwardRespown
+	1,  // 33: JettyNat.ControlService.ForwardStream:output_type -> JettyNat.BaseRespown
+	1,  // 34: JettyNat.ControlService.ToRelayRequest:output_type -> JettyNat.BaseRespown
+	1,  // 35: JettyNat.ControlService.RelayConnectIncoming:output_type -> JettyNat.BaseRespown
+	23, // 36: JettyNat.ControlService.AutoRelayConnect:output_type -> JettyNat.AutoRelayConnectRespown
+	1,  // 37: JettyNat.ControlService.StopForward:output_type -> JettyNat.BaseRespown
+	20, // [20:38] is the sub-list for method output_type
+	2,  // [2:20] is the sub-list for method input_type
 	2,  // [2:2] is the sub-list for extension type_name
 	2,  // [2:2] is the sub-list for extension extendee
 	0,  // [0:2] is the sub-list for field type_name
@@ -1418,7 +1537,7 @@ func file_jetty_grpc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_jetty_grpc_proto_rawDesc), len(file_jetty_grpc_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   22,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
