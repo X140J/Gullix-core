@@ -980,6 +980,7 @@ func (x *StartTunModeRespown) GetLeaseID() string {
 type ForwardRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Forward       *ForwardServer         `protobuf:"bytes,1,opt,name=Forward,proto3" json:"Forward,omitempty"`
+	ForwardId     string                 `protobuf:"bytes,2,opt,name=ForwardId,proto3" json:"ForwardId,omitempty"` // 发起端预分配 ID，创建超时后仍可通过 StopForward 回滚
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1021,9 +1022,17 @@ func (x *ForwardRequest) GetForward() *ForwardServer {
 	return nil
 }
 
+func (x *ForwardRequest) GetForwardId() string {
+	if x != nil {
+		return x.ForwardId
+	}
+	return ""
+}
+
 type ForwardRespown struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ForwardId     []byte                 `protobuf:"bytes,1,opt,name=ForwardId,proto3" json:"ForwardId,omitempty"`
+	RAddr         string                 `protobuf:"bytes,2,opt,name=RAddr,proto3" json:"RAddr,omitempty"` // 实际监听地址，包含系统分配的动态端口
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1063,6 +1072,13 @@ func (x *ForwardRespown) GetForwardId() []byte {
 		return x.ForwardId
 	}
 	return nil
+}
+
+func (x *ForwardRespown) GetRAddr() string {
+	if x != nil {
+		return x.RAddr
+	}
+	return ""
 }
 
 type ForwardStreamRequest struct {
@@ -1398,11 +1414,13 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\x04CIDR\x18\x03 \x01(\tR\x04CIDR\x12\x18\n" +
 	"\aGateway\x18\x04 \x01(\tR\aGateway\x12\x1c\n" +
 	"\tVirtualIP\x18\x05 \x01(\tR\tVirtualIP\x12\x18\n" +
-	"\aLeaseID\x18\x06 \x01(\tR\aLeaseID\"C\n" +
+	"\aLeaseID\x18\x06 \x01(\tR\aLeaseID\"a\n" +
 	"\x0eForwardRequest\x121\n" +
-	"\aForward\x18\x01 \x01(\v2\x17.JettyNat.ForwardServerR\aForward\".\n" +
+	"\aForward\x18\x01 \x01(\v2\x17.JettyNat.ForwardServerR\aForward\x12\x1c\n" +
+	"\tForwardId\x18\x02 \x01(\tR\tForwardId\"D\n" +
 	"\x0eForwardRespown\x12\x1c\n" +
-	"\tForwardId\x18\x01 \x01(\fR\tForwardId\"P\n" +
+	"\tForwardId\x18\x01 \x01(\fR\tForwardId\x12\x14\n" +
+	"\x05RAddr\x18\x02 \x01(\tR\x05RAddr\"P\n" +
 	"\x14ForwardStreamRequest\x12\x1a\n" +
 	"\bStreamID\x18\x01 \x01(\x04R\bStreamID\x12\x1c\n" +
 	"\tForwardId\x18\x02 \x01(\tR\tForwardId\"\x8e\x01\n" +

@@ -210,16 +210,56 @@ func (m *NatInfoManager) connectRelayIncoming(ctx context.Context, addr net.Addr
 }
 
 func (info *Info) stopRemoteForward(id string) {
-	ctx, cancel := context.WithTimeout(context.Background(), relayProbeTimeout)
-	defer cancel()
-	_, _ = info.grpcClient.StopForward(ctx, &jetty_grpc.ForwardRespown{ForwardId: []byte(id)})
+	if f, ok := info.GetForwardByID(id); ok {
+		f.Stop()
+	}
+	_ = info.requestStopForward(id)
 	info.removeForwardByID(id)
 }
 
+func (info *Info) requestStopForward(id string) error {
+	if info.grpcClient == nil {
+		return errors.New("节点控制连接未初始化")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), relayProbeTimeout)
+	defer cancel()
+	r, err := info.grpcClient.StopForward(ctx, &jetty_grpc.ForwardRespown{ForwardId: []byte(id)})
+	if err != nil {
+		return err
+	}
+	if r == nil || !r.Success {
+		return errors.New("对端未确认停止转发")
+	}
+	return nil
+}
+
 func (j *jettyControlServer) StopForward(_ context.Context, request *jetty_grpc.ForwardRespown) (*jetty_grpc.BaseRespown, error) {
-	if j.info == nil || request == nil {
+	if j.info == nil || request == nil || len(request.ForwardId) == 0 {
 		return nil, errors.New("无效的转发取消请求")
 	}
+	j.info.forwardSetupMu.Lock()
+	defer j.info.forwardSetupMu.Unlock()
+	now := time.Now()
+	for id, until := range j.info.stoppedForwards {
+		if !now.Before(until) {
+			delete(j.info.stoppedForwards, id)
+		}
+	}
+	if j.info.stoppedForwards == nil {
+		j.info.stoppedForwards = make(map[string]time.Time)
+	}
+	// 短暂保留取消标记，拒绝在 StopForward 之后才到达的创建请求。
+	if len(j.info.stoppedForwards) >= 4096 {
+		var oldest string
+		var expiry time.Time
+		for id, until := range j.info.stoppedForwards {
+			if expiry.IsZero() || until.Before(expiry) {
+				oldest, expiry = id, until
+			}
+		}
+		delete(j.info.stoppedForwards, oldest)
+	}
+	j.info.stoppedForwards[string(request.ForwardId)] = now.Add(time.Minute)
 	if f, ok := j.info.GetForwardByID(string(request.ForwardId)); ok {
 		f.Stop()
 	}

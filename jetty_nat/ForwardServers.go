@@ -296,6 +296,5 @@ func (info *Info) StopOnForwardServerByName(name string) error {
 	if !ok {
 		return errors.New("未找到目标转发服务")
 	}
-	f.Stop()
-	return nil
+	return info.StopForwardByID(f.UUID)
 }

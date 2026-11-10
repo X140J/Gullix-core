@@ -97,10 +97,12 @@ message StartTunModeRespown {
 
 message ForwardRequest {
   ForwardServer Forward = 1;
+  string ForwardId = 2; // 发起端预分配 ID，创建超时后仍可通过 StopForward 回滚
 }
 
 message ForwardRespown {
   bytes ForwardId = 1;
+  string RAddr = 2; // 实际监听地址，包含系统分配的动态端口
 }
 
 message ForwardStreamRequest {

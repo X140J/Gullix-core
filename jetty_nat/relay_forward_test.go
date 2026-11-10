@@ -46,7 +46,9 @@ func forwardTestLink(t *testing.T) (*Info, *Info) {
 			Conn: conn, DataStream: make(map[uint64]*quic.Stream), WaitStream: make(map[uint64]chan *quic.Stream),
 		}}
 		t.Cleanup(func() { _ = conn.CloseWithError(0, "test complete") })
-		go i.AcceptDataStream(make(chan error, 1))
+		accepted := make(chan struct{})
+		go func() { defer close(accepted); i.AcceptDataStream(make(chan error, 1)) }()
+		t.Cleanup(func() { _ = conn.CloseWithError(0, "test complete"); <-accepted })
 		return i
 	}
 	a, b := makeInfo(client), makeInfo(server)
@@ -65,6 +67,15 @@ func forwardTestLink(t *testing.T) (*Info, *Info) {
 	}
 	connect(a, b)
 	connect(b, a)
+	t.Cleanup(func() {
+		cancel()
+		for _, info := range []*Info{a, b} {
+			for _, f := range info.snapshotForwards() {
+				f.Stop()
+			}
+			info.forwardWorkers.Wait()
+		}
+	})
 	return a, b
 }
 

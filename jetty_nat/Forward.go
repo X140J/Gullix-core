@@ -28,10 +28,12 @@ import (
 	"io"
 	"net"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/quic-go/quic-go"
+	"uuid"
 )
 
 const (
@@ -46,6 +48,32 @@ type Forward struct {
 	Info   ForwardInfo
 	cancel context.CancelFunc
 	ctx    context.Context
+}
+
+// forwardLog 标明地址所在节点：RAddr 是监听端入口，LAddr 是目标端服务。
+func (f *Forward) forwardLog(event string) string {
+	role, listenSide, destinationSide := "目标端", "对端", "本端"
+	if f.Master {
+		role, listenSide, destinationSide = "监听端", "本端", "对端"
+	}
+	peer := "未知节点"
+	if f.Target != nil {
+		if name := f.Target.GetName(); name != "" {
+			peer = name
+		}
+	}
+	name, id, proto := f.Name, f.UUID, strings.ToUpper(f.Info.Proto)
+	if name == "" {
+		name = "未命名"
+	}
+	if id == "" {
+		id = "待分配"
+	}
+	if proto == "" {
+		proto = "未知协议"
+	}
+	return fmt.Sprintf("[Forward][%s][%s] %s | 名称=%q | 对端=%q | ID=%q | 监听(%s)=%s => 目标(%s)=%s",
+		proto, role, event, name, peer, id, listenSide, f.Info.RAddr, destinationSide, f.Info.LAddr)
 }
 
 // ToDTO 将包含底层网络监听器的 Forward 实体转换为安全的传输对象
@@ -72,19 +100,62 @@ func (info *Info) StartForward(data *Forward) (string, error) {
 }
 
 func (info *Info) startForward(ctx context.Context, data *Forward) (string, error) {
-	r, err := info.grpcClient.StartForward(ctx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO()})
+	if data == nil || info.ctx == nil || info.grpcClient == nil {
+		return "", errors.New("转发参数或节点未初始化")
+	}
+	data.ctx, data.cancel = context.WithCancel(info.ctx)
+	data.Target = info
+	data.UUID = uuid.New().String()
+	// 在对端开始接收流量前发布不可变的临时记录。最终地址通过新记录发布，
+	// 避免更新地址时与已进入的反向 ForwardStream 竞争。
+	pending := &Forward{UUID: data.UUID, Target: info, Name: data.Name, Master: data.Master,
+		Info: data.Info, ctx: data.ctx, cancel: data.cancel}
+	info.setForward(pending.UUID, pending)
+	defer pending.StopRegistration()
+	setupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	stop := context.AfterFunc(data.ctx, cancel)
+	defer stop()
+	r, err := info.grpcClient.StartForward(setupCtx, &jetty_grpc.ForwardRequest{Forward: data.ToJtDTO(), ForwardId: data.UUID})
 	if err != nil {
+		logger.Sugar.Errorf("%s | 原因=%v", data.forwardLog("启用失败"), err)
+		data.Stop()
+		info.stopRemoteForward(data.UUID)
 		return "", err
 	}
 	if r == nil || len(r.ForwardId) == 0 {
+		logger.Sugar.Errorf("%s | 原因=对端未返回转发 ID", data.forwardLog("启用失败"))
+		data.Stop()
+		info.stopRemoteForward(data.UUID)
 		return "", errors.New("未返回转发 ID")
 	}
 
 	uid := string(r.ForwardId)
-	data.ctx = info.ctx
-	data.Target = info
+	if r.RAddr != "" {
+		data.Info.RAddr = r.RAddr
+	}
+	info.forwardSetupMu.Lock()
+	if until := info.stoppedForwards[uid]; time.Now().Before(until) {
+		data.cancel()
+	}
+	if err := ctx.Err(); err != nil || data.ctx.Err() != nil {
+		info.forwardSetupMu.Unlock()
+		data.Stop()
+		info.stopRemoteForward(uid)
+		if err != nil {
+			return "", err
+		}
+		return "", data.ctx.Err()
+	}
 	info.setForward(uid, data)
-	logger.Sugar.Infof("已开启转发 %s  %s -> %s, id: %s", data.Info.Proto, data.Info.LAddr, data.Info.RAddr, uid)
+	info.forwardSetupMu.Unlock()
+	logger.Sugar.Info(data.forwardLog("已启用"))
+	info.forwardWorkers.Add(1)
+	go func() {
+		defer info.forwardWorkers.Done()
+		<-data.ctx.Done()
+		data.Stop()
+	}()
 
 	return uid, nil
 }
@@ -105,12 +176,28 @@ func (info *Info) GetOnForwardServer() []*core_grpc.ForwardDTO {
 }
 
 func (f *Forward) RunCustomer(stream *quic.Stream) error {
-	logger.Sugar.Infof("RunCustomer stream id: %d", stream.StreamID())
+	return f.runCustomer(f.context(), stream)
+}
+
+func (f *Forward) context() context.Context {
+	if f.ctx != nil {
+		return f.ctx
+	}
+	return context.Background()
+}
+
+func (f *Forward) runCustomer(ctx context.Context, stream *quic.Stream) error {
+	logger.Sugar.Debugf("%s | 流ID=%d", f.forwardLog("接入数据流"), stream.StreamID())
+	if err := ctx.Err(); err != nil {
+		abortDataStream(stream)
+		return err
+	}
+	dialer := net.Dialer{Timeout: 5 * time.Second}
 
 	if f.Info.Proto == "tcp" {
-		rc, err := net.Dial("tcp", f.Info.LAddr)
+		rc, err := dialer.DialContext(ctx, "tcp", f.Info.LAddr)
 		if err != nil {
-			logger.Sugar.Errorf("RunCustomer TCP dial error: %s", err)
+			logger.Sugar.Errorf("%s | 流ID=%d | 原因=%v", f.forwardLog("连接目标失败"), stream.StreamID(), err)
 			stream.CancelRead(0)
 			stream.CancelWrite(0)
 			return err
@@ -118,20 +205,16 @@ func (f *Forward) RunCustomer(stream *quic.Stream) error {
 		go f.pipe(stream, rc)
 
 	} else if f.Info.Proto == "udp" {
-		addr, err := net.ResolveUDPAddr("udp", f.Info.LAddr)
+		rc, err := dialer.DialContext(ctx, "udp", f.Info.LAddr)
 		if err != nil {
+			logger.Sugar.Errorf("%s | 流ID=%d | 原因=%v", f.forwardLog("连接目标失败"), stream.StreamID(), err)
 			stream.CancelRead(0)
 			stream.CancelWrite(0)
 			return err
 		}
-		conn, err := net.DialUDP("udp", nil, addr)
-		if err != nil {
-			stream.CancelRead(0)
-			stream.CancelWrite(0)
-			return err
-		}
-		go f.runUDPCustomer(stream, conn)
+		go f.runUDPCustomer(stream, rc.(*net.UDPConn))
 	} else {
+		logger.Sugar.Errorf("%s | 流ID=%d", f.forwardLog("不支持的转发协议"), stream.StreamID())
 		stream.CancelRead(0)
 		stream.CancelWrite(0)
 		return fmt.Errorf("unsupported forwarding protocol: %s", f.Info.Proto)
@@ -140,10 +223,11 @@ func (f *Forward) RunCustomer(stream *quic.Stream) error {
 }
 
 func (f *Forward) RunTCPMaster(info *Info, ln net.Listener) {
-	logger.Sugar.Infof("RunMaster TCP listen: %s", f.Info.RAddr)
+	logger.Sugar.Debug(f.forwardLog("开始监听"))
 	stop := context.AfterFunc(f.ctx, func() { _ = ln.Close() })
 	defer stop()
 	defer ln.Close()
+	defer f.Stop()
 
 	for {
 		conn, err := ln.Accept()
@@ -153,38 +237,48 @@ func (f *Forward) RunTCPMaster(info *Info, ln net.Listener) {
 				_ = ln.Close()
 				return
 			default:
-				logger.Sugar.Errorf("Accept error: %s", err)
+				if errors.Is(err, net.ErrClosed) {
+					return
+				}
+				logger.Sugar.Errorf("%s | 原因=%v", f.forwardLog("接受连接失败"), err)
 				continue
 			}
 		}
 
 		go func() {
-			stream, id, err := info.OpenDataStream()
+			closeConn := context.AfterFunc(f.ctx, func() { _ = conn.Close() })
+			defer closeConn()
+			stream, id, err := info.openDataStream(f.ctx)
 			if err != nil {
+				logger.Sugar.Errorf("%s | 客户端=%s | 原因=%v", f.forwardLog("创建数据流失败"), conn.RemoteAddr(), err)
 				_ = conn.Close()
 				return
 			}
 
 			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, ForwardId: f.UUID})
 			if err != nil || req == nil || !req.Success {
+				if err == nil {
+					err = errors.New("对端未确认数据流")
+				}
+				logger.Sugar.Errorf("%s | 客户端=%s | 流ID=%d | 原因=%v", f.forwardLog("建立转发会话失败"), conn.RemoteAddr(), id, err)
 				_ = conn.Close()
-				_ = stream.Close()
-				f.Stop()
+				abortDataStream(stream)
 				return
 			}
 
-			go f.pipe(stream, conn)
+			f.pipe(stream, conn)
 		}()
 	}
 }
 
 func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
-	logger.Sugar.Infof("RunMaster UDP listen: %s", f.Info.RAddr)
+	logger.Sugar.Debug(f.forwardLog("开始监听"))
 	buf := make([]byte, 65535)
 	var udpSessions sync.Map
 	stop := context.AfterFunc(f.ctx, func() { _ = udpLn.Close() })
 	defer stop()
 	defer udpLn.Close()
+	defer f.Stop()
 	defer func() {
 		udpSessions.Range(func(_, value any) bool {
 			s := value.(*quic.Stream)
@@ -205,7 +299,7 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 				if errors.Is(err, net.ErrClosed) {
 					return
 				}
-				logger.Sugar.Error("UDP Read error:", err)
+				logger.Sugar.Errorf("%s | 原因=%v", f.forwardLog("读取数据报失败"), err)
 				continue
 			}
 		}
@@ -218,12 +312,17 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 		val, ok := udpSessions.Load(clientAddr.String())
 
 		if !ok {
-			s, id, err := info.OpenDataStream()
+			s, id, err := info.openDataStream(f.ctx)
 			if err != nil {
+				logger.Sugar.Errorf("%s | 客户端=%s | 原因=%v", f.forwardLog("创建数据流失败"), clientAddr, err)
 				continue
 			}
 			req, err := info.grpcClient.ForwardStream(f.ctx, &jetty_grpc.ForwardStreamRequest{StreamID: id, ForwardId: f.UUID})
 			if err != nil || req == nil || !req.Success {
+				if err == nil {
+					err = errors.New("对端未确认数据流")
+				}
+				logger.Sugar.Errorf("%s | 客户端=%s | 流ID=%d | 原因=%v", f.forwardLog("建立转发会话失败"), clientAddr, id, err)
 				s.CancelRead(0)
 				s.CancelWrite(0)
 				continue
@@ -231,9 +330,11 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 
 			stream = s
 			udpSessions.Store(clientAddr.String(), stream)
+			stopSession := context.AfterFunc(f.ctx, func() { abortDataStream(s) })
 
 			go func(addr *net.UDPAddr, st *quic.Stream) {
-				defer udpSessions.Delete(addr.String())
+				defer stopSession()
+				defer udpSessions.CompareAndDelete(addr.String(), st)
 				defer st.CancelRead(0)
 				defer st.CancelWrite(0)
 
@@ -261,6 +362,11 @@ func (f *Forward) RunUDPMaster(info *Info, udpLn *net.UDPConn) {
 }
 
 func (f *Forward) runUDPCustomer(stream *quic.Stream, conn *net.UDPConn) {
+	stopForward := context.AfterFunc(f.context(), func() {
+		_ = conn.Close()
+		abortDataStream(stream)
+	})
+	defer stopForward()
 	stop := context.AfterFunc(stream.Context(), func() {
 		_ = conn.Close()
 		stream.CancelRead(0)
@@ -299,32 +405,62 @@ func (f *Forward) runUDPCustomer(stream *quic.Stream, conn *net.UDPConn) {
 }
 
 func (f *Forward) pipe(a io.ReadWriteCloser, b io.ReadWriteCloser) {
-	done := make(chan struct{}, 2)
-
-	go func() {
-		io.Copy(a, b)
-		done <- struct{}{}
-	}()
-	go func() {
-		io.Copy(b, a)
-		done <- struct{}{}
-	}()
-
-	select {
-	case <-done:
-	case <-f.ctx.Done():
+	done := make(chan error, 2)
+	copyDirection := func(dst, src io.ReadWriteCloser) {
+		_, err := io.Copy(dst, src)
+		if err == nil {
+			switch conn := dst.(type) {
+			case *quic.Stream:
+				err = conn.Close() // 发送 FIN，保留已缓冲的数据。
+			case interface{ CloseWrite() error }:
+				err = conn.CloseWrite()
+			default:
+				err = dst.Close()
+			}
+		}
+		done <- err
 	}
-
-	var once sync.Once
-	once.Do(func() {
-		_ = a.Close()
-		_ = b.Close()
-	})
+	go copyDirection(a, b)
+	go copyDirection(b, a)
+	completed, forced := 0, false
+	for completed < 2 && !forced {
+		select {
+		case err := <-done:
+			completed++
+			forced = err != nil
+		case <-f.context().Done():
+			forced = true
+		}
+	}
+	for _, conn := range []io.ReadWriteCloser{a, b} {
+		if stream, ok := conn.(*quic.Stream); ok {
+			if forced {
+				abortDataStream(stream)
+			}
+		} else {
+			_ = conn.Close()
+		}
+	}
+	for completed < 2 {
+		<-done
+		completed++
+	}
 }
 
 func (f *Forward) Stop() {
 	if f.cancel != nil {
 		f.cancel()
+	}
+	f.StopRegistration()
+}
+
+func (f *Forward) StopRegistration() {
+	if f.Target != nil {
+		f.Target.mu.Lock()
+		if f.Target.Forwards[f.UUID] == f {
+			delete(f.Target.Forwards, f.UUID)
+		}
+		f.Target.mu.Unlock()
 	}
 }
 

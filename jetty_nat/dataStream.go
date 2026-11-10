@@ -20,7 +20,8 @@ package JettyNat
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
+	"errors"
+
 	"io"
 	"time"
 
@@ -99,18 +100,7 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 				id := binary.BigEndian.Uint64(idBuf)
 				logger.Sugar.Infof("接受数据流 User: %s ID: %v", info.Name, id)
 
-				info.mu.Lock()
-				ch, hasWaiter := info.quic.WaitStream[id]
-				if hasWaiter {
-					delete(info.quic.WaitStream, id)
-				} else {
-					info.quic.DataStream[id] = s
-				}
-				info.mu.Unlock()
-
-				if hasWaiter {
-					ch <- s
-				}
+				info.deliverDataStream(id, s)
 			} else {
 				logger.Sugar.Warnf("收到未知流协议头: %x", header[0])
 				s.Close()
@@ -120,11 +110,23 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 }
 
 func (info *Info) OpenDataStream() (*quic.Stream, uint64, error) {
+	return info.openDataStream(info.ctx)
+}
+
+func (info *Info) openDataStream(ctx context.Context) (*quic.Stream, uint64, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
 	stream, err := info.quic.Conn.OpenStream()
 	if err != nil {
 		return nil, 0, err
 	}
 	id := info.quic.NewDataStreamID()
+	stop := context.AfterFunc(ctx, func() { abortDataStream(stream) })
+	defer stop()
 
 	stream.SetWriteDeadline(time.Now().Add(5 * time.Second))
 
@@ -137,30 +139,43 @@ func (info *Info) OpenDataStream() (*quic.Stream, uint64, error) {
 	stream.SetWriteDeadline(time.Time{})
 
 	if err != nil {
-		stream.Close()
+		abortDataStream(stream)
 		return nil, 0, err
 	}
-
-	info.mu.Lock()
-	ch, hasWaiter := info.quic.WaitStream[id]
-	if hasWaiter {
-		delete(info.quic.WaitStream, id)
-	} else {
-		info.quic.DataStream[id] = stream
+	if !stop() || ctx.Err() != nil {
+		abortDataStream(stream)
+		return nil, 0, ctx.Err()
 	}
-	info.mu.Unlock()
-
-	// 在释放锁之后才向 channel 发送，避免死锁
-	if hasWaiter {
-		select {
-		case ch <- stream:
-		default:
-			logger.Sugar.Warnf("Stream ID %d 建立成功，但无人接收，自动销毁", id)
-			stream.Close()
-		}
-	}
-
 	return stream, id, nil
+}
+
+func abortDataStream(stream *quic.Stream) {
+	stream.CancelRead(0)
+	stream.CancelWrite(0)
+}
+
+func (info *Info) deliverDataStream(id uint64, stream *quic.Stream) {
+	info.mu.Lock()
+	if ch, ok := info.quic.WaitStream[id]; ok {
+		delete(info.quic.WaitStream, id)
+		ch <- stream // 缓冲大小为 1，交付与取消在同一把锁下完成。
+		info.mu.Unlock()
+		return
+	}
+	info.quic.DataStream[id] = stream
+	info.mu.Unlock()
+	// 迟到且无人认领的流不能一直保留在连接的索引里。
+	time.AfterFunc(5*time.Second, func() {
+		info.mu.Lock()
+		unclaimed := info.quic.DataStream[id] == stream
+		if unclaimed {
+			delete(info.quic.DataStream, id)
+		}
+		info.mu.Unlock()
+		if unclaimed {
+			abortDataStream(stream)
+		}
+	})
 }
 
 func (q *QuicConnection) NewDataStreamID() uint64 {
@@ -169,6 +184,18 @@ func (q *QuicConnection) NewDataStreamID() uint64 {
 
 // GetDataStream 取得对应data stream
 func (info *Info) GetDataStream(id uint64) (*quic.Stream, error) {
+	return info.getDataStream(info.ctx, id)
+}
+
+func (info *Info) getDataStream(ctx context.Context, id uint64) (*quic.Stream, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	info.mu.Lock()
 
 	dataStream, ok := info.quic.DataStream[id]
@@ -178,6 +205,10 @@ func (info *Info) GetDataStream(id uint64) (*quic.Stream, error) {
 		return dataStream, nil
 	}
 
+	if _, waiting := info.quic.WaitStream[id]; waiting {
+		info.mu.Unlock()
+		return nil, errors.New("stream already has a waiter")
+	}
 	ch := make(chan *quic.Stream, 1)
 	info.quic.WaitStream[id] = ch
 
@@ -185,8 +216,22 @@ func (info *Info) GetDataStream(id uint64) (*quic.Stream, error) {
 
 	select {
 	case stream := <-ch:
+		if err := ctx.Err(); err != nil {
+			abortDataStream(stream)
+			return nil, err
+		}
 		return stream, nil
-	case <-time.After(5 * time.Second):
-		return nil, fmt.Errorf("stream timeout")
+	case <-ctx.Done():
+		info.mu.Lock()
+		if info.quic.WaitStream[id] == ch {
+			delete(info.quic.WaitStream, id)
+		}
+		select {
+		case stream := <-ch:
+			abortDataStream(stream)
+		default:
+		}
+		info.mu.Unlock()
+		return nil, ctx.Err()
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"time"
@@ -372,9 +373,32 @@ func (f *Forward) ToJtDTO() *jetty_grpc.ForwardServer {
 }
 
 func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.ForwardRequest) (*jetty_grpc.ForwardRespown, error) {
-	logger.Sugar.Infof("尝试开启转发: %v", r.Forward)
+	if j.info == nil || j.info.ctx == nil || r == nil || r.Forward == nil {
+		return nil, errors.New("无效的转发请求")
+	}
 	info := j.info
+	info.forwardSetupMu.Lock()
+	defer info.forwardSetupMu.Unlock()
+	setupCtx, stopSetup := context.WithTimeout(c, 5*time.Second)
+	defer stopSetup()
+	stopNode := context.AfterFunc(info.ctx, stopSetup)
+	defer stopNode()
+	if err := c.Err(); err != nil {
+		return nil, err
+	}
+	if err := info.ctx.Err(); err != nil {
+		return nil, err
+	}
+	if r.Forward.Proto != "tcp" && r.Forward.Proto != "udp" {
+		return nil, errors.New("不支持的转发协议")
+	}
 	ctx, cancel := context.WithCancel(j.info.ctx)
+	committed := false
+	defer func() {
+		if !committed {
+			cancel()
+		}
+	}()
 	fInfo := ForwardInfo{
 		LAddr: r.Forward.LAddr,
 		RAddr: r.Forward.RAddr,
@@ -388,52 +412,74 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		cancel: cancel,
 		ctx:    ctx,
 	}
-	id := uuid.New()
-	uid, err := id.MarshalText()
-	if err != nil {
-		return nil, err
+	logger.Sugar.Debug(f.forwardLog("收到启用请求"))
+	id := r.ForwardId
+	if id == "" {
+		id = uuid.New().String()
 	}
-	info.setForward(id.String(), f)
-
-	go func() {
-		<-ctx.Done()
-		f.Stop()
-
-		info.mu.Lock()
-		delete(info.Forwards, id.String())
-		info.mu.Unlock()
-		SendNewDisForwardCh(f)
-
-	}()
+	if until, stopped := info.stoppedForwards[id]; stopped && time.Now().Before(until) {
+		return nil, errors.New("转发已取消")
+	}
+	if _, exists := info.GetForwardByID(id); exists {
+		return nil, errors.New("转发 ID 已存在")
+	}
+	f.UUID = id
+	var run func()
+	var listener io.Closer
 
 	if f.Info.Proto == "tcp" {
-		ln, err := net.Listen("tcp", f.Info.RAddr)
+		ln, err := (&net.ListenConfig{}).Listen(setupCtx, "tcp", f.Info.RAddr)
 		if err != nil {
+			logger.Sugar.Errorf("%s | 原因=%v", f.forwardLog("监听失败"), err)
 			return nil, err
 		}
 		f.Info.RAddr = ln.Addr().String()
-
-		go f.RunTCPMaster(j.info, ln)
+		listener = ln
+		run = func() { f.RunTCPMaster(info, ln) }
 	} else if f.Info.Proto == "udp" {
-		addr, err := net.ResolveUDPAddr("udp", f.Info.RAddr)
+		packetConn, err := (&net.ListenConfig{}).ListenPacket(setupCtx, "udp", f.Info.RAddr)
 		if err != nil {
+			logger.Sugar.Errorf("%s | 原因=%v", f.forwardLog("监听失败"), err)
 			return nil, err
 		}
-		udpLn, err := net.ListenUDP("udp", addr)
-		if err != nil {
-			return nil, err
-		}
+		udpLn := packetConn.(*net.UDPConn)
 		f.Info.RAddr = udpLn.LocalAddr().String()
-
-		go f.RunUDPMaster(j.info, udpLn)
+		listener = udpLn
+		run = func() { f.RunUDPMaster(info, udpLn) }
 	}
+	if err := c.Err(); err != nil {
+		_ = listener.Close()
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		_ = listener.Close()
+		return nil, err
+	}
+	info.setForward(id, f)
+	committed = true
+	info.forwardWorkers.Add(2)
+	go func() {
+		defer info.forwardWorkers.Done()
+		defer f.Stop()
+		run()
+	}()
+	go func() {
+		defer info.forwardWorkers.Done()
+		<-ctx.Done()
+		_ = listener.Close()
+		f.Stop()
+		logger.Sugar.Info(f.forwardLog("已停止"))
+		SendNewDisForwardCh(f)
+	}()
+	logger.Sugar.Info(f.forwardLog("已启用"))
 
-	logger.Sugar.Infof("已开启转发 %s  %s -> %s, id: %s", f.Info.Proto, f.Info.LAddr, f.Info.RAddr, uid)
-
-	return &jetty_grpc.ForwardRespown{ForwardId: uid}, nil
+	return &jetty_grpc.ForwardRespown{ForwardId: []byte(id), RAddr: f.Info.RAddr}, nil
 }
 
 func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.ForwardStreamRequest) (*jetty_grpc.BaseRespown, error) {
+	if j.info == nil || r == nil {
+		return nil, errors.New("无效的数据流请求")
+	}
 	info := j.info
 
 	f, ok := info.GetForwardByID(r.ForwardId)
@@ -441,14 +487,18 @@ func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.Forw
 		return nil, errors.New("转发已取消或不存在")
 	}
 
-	stream, err := info.GetDataStream(r.StreamID)
+	setupCtx, cancel := context.WithCancel(c)
+	defer cancel()
+	stop := context.AfterFunc(f.context(), cancel)
+	defer stop()
+	stream, err := info.getDataStream(setupCtx, r.StreamID)
 	if err != nil {
 		return nil, err
 	}
 
 	// Initialize the destination synchronously, then let RunCustomer hand off
 	// data copying to background workers before acknowledging this RPC.
-	if err := f.RunCustomer(stream); err != nil {
+	if err := f.runCustomer(setupCtx, stream); err != nil {
 		return nil, fmt.Errorf("初始化转发目标失败: %w", err)
 	}
 
@@ -477,6 +527,10 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 	if !ok {
 		return nil, fmt.Errorf("未找到转发: %s", r.ForwardId)
 	}
+	setupCtx, cancel := context.WithCancel(c)
+	defer cancel()
+	stop := context.AfterFunc(f.context(), cancel)
+	defer stop()
 
 	forward := &Forward{
 		Name: fmt.Sprintf("%s-relay->%s", NatInfoMgr.Config.Key.PublicKey, r.ToPubKey),
@@ -486,12 +540,25 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 			Proto: "udp",
 		},
 	}
-	id, err := info.startForward(c, forward)
+	id, err := info.startForward(setupCtx, forward)
 	if err != nil {
 		return nil, fmt.Errorf("向目标开启中继失败: %s", err)
 	}
+	// 两段中继共同拥有一条逻辑链路；任意一段结束都回收另一段及两端索引。
+	j.info.forwardWorkers.Add(1)
+	go func() {
+		defer j.info.forwardWorkers.Done()
+		select {
+		case <-f.context().Done():
+		case <-forward.context().Done():
+		}
+		f.Stop()
+		forward.Stop()
+		_ = info.requestStopForward(id)
+		_ = j.info.requestStopForward(f.UUID)
+	}()
 
-	response, err := info.grpcClient.RelayConnectIncoming(c, &jetty_grpc.RelayConnectIncomingRequest{ForwardId: id})
+	response, err := info.grpcClient.RelayConnectIncoming(setupCtx, &jetty_grpc.RelayConnectIncomingRequest{ForwardId: id})
 	if err == nil && (response == nil || !response.Success) {
 		err = errors.New("目标未确认中继连接")
 	}

@@ -54,7 +54,10 @@ type Info struct {
 	Delay       time.Duration
 	activeTime  time.Duration
 
-	Forwards map[string]*Forward
+	Forwards        map[string]*Forward
+	forwardSetupMu  sync.Mutex
+	forwardWorkers  sync.WaitGroup
+	stoppedForwards map[string]time.Time // guarded by forwardSetupMu
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -270,6 +273,9 @@ func (info *Info) watchConn(conn *quic.Conn) {
 	}()
 
 	<-conn.Context().Done()
+	if info.cancel != nil {
+		info.cancel()
+	}
 
 	SendNewDisconnectCh(info)
 
@@ -278,11 +284,9 @@ func (info *Info) watchConn(conn *quic.Conn) {
 	info.Forwards = make(map[string]*Forward)
 	info.mu.Unlock()
 
-	go func() {
-		for _, f := range forwardsToStop {
-			f.Stop()
-		}
-	}()
+	for _, f := range forwardsToStop {
+		f.Stop()
+	}
 
 	logger.Sugar.Infof("与 %s 断开连接", info.Name)
 }
@@ -332,9 +336,7 @@ func (info *Info) StopForwardByID(id string) error {
 		return errors.New("未找到目标转发")
 	}
 	f.Stop()
-	info.removeForwardByID(id)
-
-	return nil
+	return info.requestStopForward(id)
 }
 
 func (info *Info) removeForwardByID(id string) {
