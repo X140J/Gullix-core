@@ -261,17 +261,6 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 		r.Addr = j.info.Addr.String()
 	}
 
-	go func() {
-		tmp, ok := ExtractToPubKeyHistory(r)
-		if ok {
-			err := tmp.SaveHistoryToTmpJSON()
-			if err != nil {
-				logger.Sugar.Warnf("记录公钥连接请求失败: %s", err)
-				return
-			}
-		}
-	}()
-
 	if pubKProbe.SetIfAbsent(pubKeyProbe{
 		UUID:       r.UUID,
 		FormPubkey: r.FormPubkey,
@@ -282,6 +271,17 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 		logger.Sugar.Infof("丢去重复请求: %s", r.UUID)
 		return nil, errors.New("重复请求")
 	}
+
+	go func() {
+		tmp, ok := ExtractToPubKeyHistory(r)
+		if ok {
+			err := tmp.SaveHistoryToTmpJSON()
+			if err != nil {
+				logger.Sugar.Warnf("记录公钥连接请求失败: %s", err)
+				return
+			}
+		}
+	}()
 
 	if j.info != nil && j.info.PublicKey == r.ToPubKey {
 		return &jetty_grpc.JettyPubConnectRespown{Addr: j.info.Addr.String()}, nil

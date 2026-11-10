@@ -51,3 +51,9 @@ build/
 /scripts/version.bat
 /scripts/make-installer.bat
 /scripts/publish.bat
+/scripts/build.bat
+/scripts/build.ps1
+/docs/RELEASE.md
+/scripts/release.ps1
+/scripts/tests/verify-installer.ps1
+/scripts/tests/verify-release.ps1

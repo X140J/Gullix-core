@@ -22,7 +22,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sync"
 	"time"
+	"uuid"
 
 	"core/jetty_grpc"
 	"core/logger"
@@ -160,4 +162,70 @@ func (m *NatInfoManager) RelayConnect(toPubkey string, relayPubkey string) error
 	}
 
 	return err
+}
+
+func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
+	info, ok := m.GetInfoByPubKey(pubKey)
+	if ok && info != nil && !info.IsRelay() {
+		if info.GetStatus() == "Online" {
+			logger.Sugar.Infof("目标已经连接: %s", info.Name)
+			return errors.New(fmt.Sprintf("目标已经连接: %s", info.Name))
+		}
+		err := info.Reconnect()
+		return err
+	}
+	UUID, _ := uuid.New().MarshalText()
+	infos := m.GetAllConnections()
+	ctx, cancel := context.WithCancel(m.Ctx)
+	pMsg := &jetty_grpc.JettyPubConnectRequest{
+		UUID:       UUID,
+		FormPubkey: m.Config.Key.PublicKey,
+		ToPubKey:   pubKey,
+		Addr:       "",
+		Time:       time.Now().String(),
+	}
+
+	var Addr chan string
+	Addr = make(chan string, 1)
+	go func() {
+		var wg sync.WaitGroup
+		for _, v := range infos {
+			if v == nil || v.IsRelay() {
+				continue
+			}
+			wg.Go(func() {
+				r, err := v.grpcClient.JettyPubConnect(ctx, pMsg)
+				if err != nil {
+					return
+				}
+				if r != nil && r.Addr != "" {
+					select {
+					case Addr <- r.Addr:
+					case <-ctx.Done():
+					}
+				}
+			})
+		}
+		wg.Wait()
+		cancel()
+	}()
+
+	select {
+	case addr := <-Addr:
+		cancel()
+		ad, err := net.ResolveUDPAddr("udp", addr)
+		if err != nil {
+			return err
+		}
+		_, err = m.DirectConnect(ad)
+		if err != nil {
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		return errors.New("未找到目标")
+	case <-time.After(pubKProbe.probeTTL):
+		cancel()
+		return errors.New(fmt.Sprintf("已停止"))
+	}
 }
