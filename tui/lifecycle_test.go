@@ -103,3 +103,34 @@ func TestUIGateStopsPanelWrites(t *testing.T) {
 		t.Fatal("active UI gate did not execute the write")
 	}
 }
+
+func TestStatusUpdatesRefreshConnectionDelay(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sub := &subscriber{coreStatusCh: make(chan coreStatus, 1)}
+	refreshed := make(chan struct{}, 2)
+	statuses := make(chan string, 2)
+	done := StartEventForwarder(ctx, nil, nil, sub,
+		func() { refreshed <- struct{}{} },
+		func(s string) { statuses <- s }, newUIGate())
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Error("event forwarder did not stop")
+		}
+	})
+	for range 2 {
+		sub.coreStatusCh <- coreStatus{alive: true}
+		select {
+		case <-statuses:
+		case <-time.After(time.Second):
+			t.Fatal("status update was not forwarded")
+		}
+		select {
+		case <-refreshed:
+		case <-time.After(time.Second):
+			t.Fatal("periodic status update did not request fresh connection delays")
+		}
+	}
+}

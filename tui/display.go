@@ -28,6 +28,11 @@ func formatConnectionList(infos []*pb.InfoDTO) string {
 		state, marker := connectionDisplayState(info.Status)
 		fmt.Fprintf(&b, "%s %-10s %s\n", marker, state, info.Name)
 		fmt.Fprintf(&b, "  %s · %d\n", info.Addr, info.ForwardNum)
+		delay := info.GetDelay()
+		if delay == "" {
+			delay = "--"
+		}
+		fmt.Fprintf(&b, "  Delay  %s\n", delay)
 	}
 	return b.String()
 }

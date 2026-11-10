@@ -23,6 +23,24 @@ func TestFormatConnectionListUsesCompactTable(t *testing.T) {
 	}
 }
 
+func TestFormatConnectionListShowsDelay(t *testing.T) {
+	for _, tt := range []struct{ name, delay, want string }{
+		{"milliseconds", "12.345ms", "12.345ms"},
+		{"microseconds", "850µs", "850µs"},
+		{"zero", "0s", "0s"},
+		{"empty", "", "--"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := formatConnectionList([]*pb.InfoDTO{
+				{Name: "node-a", Status: "Online", Delay: tt.delay},
+			})
+			if !strings.Contains(got, "  Delay  "+tt.want+"\n") {
+				t.Fatalf("missing node delay %q in:\n%s", tt.want, got)
+			}
+		})
+	}
+}
+
 func TestMashStatusPanelUsesReadableLabels(t *testing.T) {
 	got := MashStatusPanel(coreStatus{
 		alive:      true,

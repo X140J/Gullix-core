@@ -297,6 +297,8 @@ func StartEventForwarder(ctx context.Context, wg *sync.WaitGroup, t *tui.TUI, su
 				}
 				n.alive = true
 				refs(MashStatusPanel(n))
+				// Fetch current peer delays through the existing coalesced refresh.
+				ref()
 			case n, ok := <-sub.NewCoreMsgCh:
 				if !ok {
 					return

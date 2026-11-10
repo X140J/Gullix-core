@@ -48,3 +48,6 @@ tmp/
 dist/
 release/
 build/
+/scripts/version.bat
+/scripts/make-installer.bat
+/scripts/publish.bat

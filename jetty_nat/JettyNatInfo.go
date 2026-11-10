@@ -47,9 +47,11 @@ type Info struct {
 	quic QuicConnection
 	Addr net.Addr
 
-	tun         *Tun
-	grpcClient  jetty_grpc.ControlServiceClient
+	tun        *Tun
+	grpcClient jetty_grpc.ControlServiceClient
+
 	connectTime time.Time
+	Delay       time.Duration
 	activeTime  time.Duration
 
 	Forwards map[string]*Forward
@@ -84,19 +86,6 @@ type Tun struct {
 	cancel  context.CancelFunc
 }
 
-// InfoDTO 是专门用于 JSON 传输和 UI 绑定的“脱水版”结构体
-// 它只包含基础数据类型 (string, int 等)，极其安全
-type InfoDTO struct {
-	Name        string `json:"name"`
-	Status      string `json:"status"`
-	MasterName  string `json:"masterName"`  // 剥离指针，只传名称，防止死循环
-	Addr        string `json:"addr"`        // 接口转字符串
-	TunAddr     string `json:"tunAddr"`     // IP 转字符串
-	ConnectTime string `json:"connectTime"` // 格式化为人类可读的时间
-	ActiveTime  string `json:"activeTime"`  // 转换为字符串 (如 "2h15m")
-	ForwardNum  int    `json:"forwardNum"`  // 不传整个 map，只传有几个转发任务，防止数据过于臃肿
-}
-
 // ToDTO 将底层的 Info 实体安全地转换为可传输的 DTO 对象
 func (info *Info) ToDTO() *core_grpc.InfoDTO {
 	info.mu.Lock()
@@ -126,6 +115,7 @@ func (info *Info) ToDTO() *core_grpc.InfoDTO {
 		MasterName:  masterName,
 		Addr:        addrStr,
 		TunAddr:     tunAddrStr,
+		Delay:       info.Delay.String(),
 		ConnectTime: info.connectTime.Format("2006-01-02 15:04:05"),
 		ActiveTime:  info.activeTime.String(),
 		ForwardNum:  int32(len(info.Forwards)),
@@ -160,6 +150,12 @@ func (info *Info) GetName() string {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 	return info.Name
+}
+
+func (info *Info) SetDelay(t time.Duration) {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	info.Delay = t
 }
 
 func (info *Info) checkInfo() (err error) {
@@ -245,20 +241,20 @@ func (info *Info) watchConn(conn *quic.Conn) {
 				info.SetStatus("Offline")
 				return
 			case <-ticker.C:
-				reqc := make(chan bool, 1)
+				reqc := make(chan time.Duration, 1)
 				errc := make(chan error, 1)
 				go func() {
-					req, err := info.grpcClient.Test(context.Background(), nil)
+					duration, err := info.MeasureLatency(info.ctx, 10*time.Second)
 					if err != nil {
-						errc <- err
 						return
 					}
-					reqc <- req.Success
+					reqc <- duration
 				}()
 
 				select {
-				case <-reqc:
+				case t := <-reqc:
 					info.SetStatus("Online")
+					info.SetDelay(t)
 					info.SetActiveTimeSinceConnect()
 				case <-errc:
 					info.SetStatus("Offline")

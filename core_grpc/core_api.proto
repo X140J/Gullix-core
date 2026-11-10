@@ -9,9 +9,10 @@ message InfoDTO {
   string MasterName = 3;
   string Addr = 4;
   string TunAddr = 5;
-  string ConnectTime = 6;
-  string ActiveTime = 7;
-  int32 ForwardNum = 8;
+  string Delay = 6;
+  string ConnectTime = 7;
+  string ActiveTime = 8;
+  int32 ForwardNum = 9;
 }
 
 message ForwardDTO {

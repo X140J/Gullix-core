@@ -52,14 +52,14 @@ func TestAutoConnectTargetsWaitsForAllAddressesBeforePubKeys(t *testing.T) {
 	go func() {
 		defer close(done)
 		autoConnectTargets(ctx, []string{key, "127.0.0.1:5504", key, "127.0.0.1:5502", "127.0.0.1:5504"},
-			func(addr net.Addr) error {
+			func(addr net.Addr) (*Info, error) {
 				started <- addr.String()
 				select {
 				case <-release:
 				case <-ctx.Done():
 				}
 				completed.Add(1)
-				return errors.New("unreachable address")
+				return nil, errors.New("unreachable address")
 			},
 			func(got string) error {
 				pubCalls.Add(1)

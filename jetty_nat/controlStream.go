@@ -74,6 +74,8 @@ func (info *Info) EstablishControlClient() error {
 		return err
 	}
 
+	info.mu.Lock()
 	info.grpcClient = jetty_grpc.NewControlServiceClient(grpcConn)
+	info.mu.Unlock()
 	return nil
 }

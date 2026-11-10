@@ -28,9 +28,10 @@ type InfoDTO struct {
 	MasterName    string                 `protobuf:"bytes,3,opt,name=MasterName,proto3" json:"MasterName,omitempty"`
 	Addr          string                 `protobuf:"bytes,4,opt,name=Addr,proto3" json:"Addr,omitempty"`
 	TunAddr       string                 `protobuf:"bytes,5,opt,name=TunAddr,proto3" json:"TunAddr,omitempty"`
-	ConnectTime   string                 `protobuf:"bytes,6,opt,name=ConnectTime,proto3" json:"ConnectTime,omitempty"`
-	ActiveTime    string                 `protobuf:"bytes,7,opt,name=ActiveTime,proto3" json:"ActiveTime,omitempty"`
-	ForwardNum    int32                  `protobuf:"varint,8,opt,name=ForwardNum,proto3" json:"ForwardNum,omitempty"`
+	Delay         string                 `protobuf:"bytes,6,opt,name=Delay,proto3" json:"Delay,omitempty"`
+	ConnectTime   string                 `protobuf:"bytes,7,opt,name=ConnectTime,proto3" json:"ConnectTime,omitempty"`
+	ActiveTime    string                 `protobuf:"bytes,8,opt,name=ActiveTime,proto3" json:"ActiveTime,omitempty"`
+	ForwardNum    int32                  `protobuf:"varint,9,opt,name=ForwardNum,proto3" json:"ForwardNum,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -96,6 +97,13 @@ func (x *InfoDTO) GetAddr() string {
 func (x *InfoDTO) GetTunAddr() string {
 	if x != nil {
 		return x.TunAddr
+	}
+	return ""
+}
+
+func (x *InfoDTO) GetDelay() string {
+	if x != nil {
+		return x.Delay
 	}
 	return ""
 }
@@ -1801,7 +1809,7 @@ var File_core_api_proto protoreflect.FileDescriptor
 
 const file_core_api_proto_rawDesc = "" +
 	"\n" +
-	"\x0ecore_api.proto\x12\bJettyNat\"\xe5\x01\n" +
+	"\x0ecore_api.proto\x12\bJettyNat\"\xfb\x01\n" +
 	"\aInfoDTO\x12\x12\n" +
 	"\x04Name\x18\x01 \x01(\tR\x04Name\x12\x16\n" +
 	"\x06Status\x18\x02 \x01(\tR\x06Status\x12\x1e\n" +
@@ -1809,13 +1817,14 @@ const file_core_api_proto_rawDesc = "" +
 	"MasterName\x18\x03 \x01(\tR\n" +
 	"MasterName\x12\x12\n" +
 	"\x04Addr\x18\x04 \x01(\tR\x04Addr\x12\x18\n" +
-	"\aTunAddr\x18\x05 \x01(\tR\aTunAddr\x12 \n" +
-	"\vConnectTime\x18\x06 \x01(\tR\vConnectTime\x12\x1e\n" +
+	"\aTunAddr\x18\x05 \x01(\tR\aTunAddr\x12\x14\n" +
+	"\x05Delay\x18\x06 \x01(\tR\x05Delay\x12 \n" +
+	"\vConnectTime\x18\a \x01(\tR\vConnectTime\x12\x1e\n" +
 	"\n" +
-	"ActiveTime\x18\a \x01(\tR\n" +
+	"ActiveTime\x18\b \x01(\tR\n" +
 	"ActiveTime\x12\x1e\n" +
 	"\n" +
-	"ForwardNum\x18\b \x01(\x05R\n" +
+	"ForwardNum\x18\t \x01(\x05R\n" +
 	"ForwardNum\"\xc6\x01\n" +
 	"\n" +
 	"ForwardDTO\x12\x12\n" +
