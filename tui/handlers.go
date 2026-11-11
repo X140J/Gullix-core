@@ -15,17 +15,6 @@ type bashMrg struct {
 	client core_grpc.CoreEngineClient
 }
 
-func (m *bashMrg) DirectConnect(addr string) error {
-	if err := isValidAddr(addr); err != nil {
-		return err
-	}
-	_, err := m.client.DirectConnect(m.ctx, &core_grpc.DirectConnectRequest{Addr: addr})
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
 func (m *bashMrg) DisConnect(name string) error {
 	_, err := m.client.DisconnectInfoByName(m.ctx, &core_grpc.GetInfoByNameRequest{Name: name})
 	if err != nil {
@@ -87,14 +76,6 @@ func (m *bashMrg) StartForwardByName(name string, fName string, Proto string, LA
 			Proto:  Proto,
 		},
 	})
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (m *bashMrg) ToPubKeyConnect(pubkey string) error {
-	_, err := m.client.ToPubKeyConnect(m.ctx, &core_grpc.ToPubKeyConnectRequest{PubKey: pubkey})
 	if err != nil {
 		return err
 	}

@@ -132,6 +132,10 @@ message DirectConnectRequest {
   string Addr = 1;
 }
 
+message ConnectRequest {
+  string Target = 1; // host:port、[IPv6]:port 或 Ed25519 十六进制公钥
+}
+
 message JettyConnectRequest {
   string From = 1;
   string Target = 2;
@@ -195,6 +199,7 @@ service CoreEngine {
   rpc DeleteForward (DeleteForwardServerRequest) returns (BaseResponse);
 
   // 控制类
+  rpc Connect (ConnectRequest) returns (BaseResponse);
   rpc StartForwardByName (StartForwardRequest) returns (BaseResponse);
   rpc DirectConnect (DirectConnectRequest) returns (BaseResponse);
   rpc JettyConnect(JettyConnectRequest) returns (BaseResponse);

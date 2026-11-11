@@ -220,6 +220,8 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	var connection connections
 	var refreshMu sync.Mutex
 	var commandWG sync.WaitGroup
+	commandCtx, cancelCommands := context.WithCancel(grpcCtx)
+	defer cancelCommands()
 
 	var listPanel *tui.Panel
 	var statusPanel *tui.Panel
@@ -233,6 +235,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	var shutdownOnce sync.Once
 	shutdown := func() {
 		shutdownOnce.Do(func() {
+			cancelCommands()
 			uiCancel()
 			gate.stop()
 			if cancel != nil {
@@ -256,7 +259,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	}
 	defer uiCancel()
 	manager := &bashMrg{
-		ctx:    grpcCtx,
+		ctx:    commandCtx,
 		cancel: cancel,
 		client: client,
 	}
@@ -278,13 +281,23 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 		Commands: []*tui.Command{
 			{
 				Name:        "connect",
-				Description: "Connect to a node, e.g. /connect 192.168.1.2:9000",
+				Description: "Connect by address or public key: /connect <host:port|public-key> (automatic relay fallback)",
 				Handler: func(input string) {
-					err := manager.DirectConnect(input)
-					if err != nil {
-						uiMessage(tui.RoleSystem, fmt.Sprintf("Connection failed: %s", err))
+					args := strings.Fields(input)
+					if len(args) != 1 {
+						uiMessage(tui.RoleSystem, "Usage: /connect <host:port|public-key>")
 						return
 					}
+					commandWG.Add(1)
+					go func(target string) {
+						defer commandWG.Done()
+						if err := manager.Connect(target); err != nil {
+							uiMessage(tui.RoleSystem, fmt.Sprintf("Connection failed: %s", err))
+							return
+						}
+						uiMessage(tui.RoleSystem, fmt.Sprintf("Connected: %s", target))
+						refreshPanel()
+					}(args[0])
 				},
 			},
 
@@ -406,20 +419,6 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
-				Name:        "pubkey",
-				Description: "Find a peer by public key, e.g. /pubkey <public-key>",
-				Args:        []string{},
-				Handler: func(args string) {
-					err := manager.ToPubKeyConnect(args)
-					if err != nil {
-						uiMessage(tui.RoleSystem, fmt.Sprintf("Connection failed: %s", err))
-						return
-					}
-					uiMessage(tui.RoleSystem, "Public-key connection requested")
-				},
-			},
-
-			{
 				Name:        "relayConnect",
 				Description: "To use relay to connect a peer, e.g. /relayConnect <RelayPubKey> <ToPubKey>",
 				Handler: func(args string) {
@@ -436,8 +435,8 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
-				Name:        "autoRelayConnect",
-				Description: "To use a auto choose relay to connect a peer, e.g. /relayConnect <ToPubKey>",
+				Name:        "relayConnectAuto",
+				Description: "To use a auto choose relay to connect a peer, e.g. /relayConnectAuto <ToPubKey>",
 				Handler: func(args string) {
 					err := manager.StartAutoRelayConnect(args)
 					if err != nil {

@@ -165,18 +165,28 @@ func (m *NatInfoManager) RelayConnect(toPubkey string, relayPubkey string) error
 }
 
 func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
+	return m.toPubKeyConnect(m.Ctx, pubKey)
+}
+
+func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey string) error {
+	if err := requestCtx.Err(); err != nil {
+		return err
+	}
 	info, ok := m.GetInfoByPubKey(pubKey)
 	if ok && info != nil && !info.IsRelay() {
 		if info.GetStatus() == "Online" {
 			logger.Sugar.Infof("目标已经连接: %s", info.Name)
 			return errors.New(fmt.Sprintf("目标已经连接: %s", info.Name))
 		}
-		err := info.Reconnect()
-		return err
+		if info.Addr != nil {
+			_, err := m.connectRelayIncoming(requestCtx, info.Addr)
+			return err
+		}
 	}
 	UUID, _ := uuid.New().MarshalText()
 	infos := m.GetAllConnections()
-	ctx, cancel := context.WithCancel(m.Ctx)
+	ctx, cancel := context.WithTimeout(requestCtx, pubKProbe.probeTTL)
+	defer cancel()
 	pMsg := &jetty_grpc.JettyPubConnectRequest{
 		UUID:       UUID,
 		FormPubkey: m.Config.Key.PublicKey,
@@ -187,10 +197,11 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 
 	var Addr chan string
 	Addr = make(chan string, 1)
+	finished := make(chan struct{})
 	go func() {
 		var wg sync.WaitGroup
 		for _, v := range infos {
-			if v == nil || v.IsRelay() {
+			if v == nil || v.IsRelay() || v.grpcClient == nil {
 				continue
 			}
 			wg.Go(func() {
@@ -207,8 +218,9 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 			})
 		}
 		wg.Wait()
-		cancel()
+		close(finished)
 	}()
+	defer func() { cancel(); <-finished }()
 
 	select {
 	case addr := <-Addr:
@@ -217,15 +229,28 @@ func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
 		if err != nil {
 			return err
 		}
-		_, err = m.DirectConnect(ad)
+		_, err = m.connectRelayIncoming(requestCtx, ad)
 		if err != nil {
 			return err
 		}
 		return nil
 	case <-ctx.Done():
+		if requestCtx.Err() != nil {
+			return requestCtx.Err()
+		}
 		return errors.New("未找到目标")
-	case <-time.After(pubKProbe.probeTTL):
-		cancel()
-		return errors.New(fmt.Sprintf("已停止"))
+	case <-finished:
+		// 最后一个成功结果与完成信号可能同时就绪。
+		select {
+		case addr := <-Addr:
+			ad, err := net.ResolveUDPAddr("udp", addr)
+			if err != nil {
+				return err
+			}
+			_, err = m.connectRelayIncoming(requestCtx, ad)
+			return err
+		default:
+			return errors.New("未找到目标")
+		}
 	}
 }

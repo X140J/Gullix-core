@@ -88,15 +88,19 @@ func TestAutoRelayConnectThreeNodes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, executable, "-test.run=^TestAutoRelayConnectThreeNodes$", "-test.v", "-test.timeout=30s")
-		cmd.Env = append(os.Environ(), "GULLIX_RELAY_TEST_SOURCE=1")
-		output, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("three-node integration: %v\n%s", err, output)
+		for _, mode := range []string{"relay", "unified"} {
+			t.Run(mode, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+				defer cancel()
+				cmd := exec.CommandContext(ctx, executable, "-test.run=^TestAutoRelayConnectThreeNodes$", "-test.v", "-test.timeout=30s")
+				cmd.Env = append(os.Environ(), "GULLIX_RELAY_TEST_SOURCE=1", "GULLIX_CONNECT_TEST_MODE="+mode)
+				output, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("three-node integration: %v\n%s", err, output)
+				}
+				t.Logf("%s", output)
+			})
 		}
-		t.Logf("%s", output)
 		return
 	}
 	t.Chdir(t.TempDir())
@@ -172,23 +176,29 @@ func TestAutoRelayConnectThreeNodes(t *testing.T) {
 	target, relay := start(), start()
 	relay.command(target.address)
 	m := relayIntegrationManager(t)
-	addr, err := net.ResolveUDPAddr("udp", relay.address.Addr)
-	if err != nil {
+	if err := m.Connect(ctx, relay.address.Addr); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.DirectConnect(addr); err != nil {
-		t.Fatal(err)
+	connect := m.AutoRelayConnect
+	if os.Getenv("GULLIX_CONNECT_TEST_MODE") == "unified" {
+		connect = func(key string) error { return m.Connect(ctx, key) }
 	}
-	if err := m.AutoRelayConnect(target.address.Key); err != nil {
+	if err := connect(target.address.Key); err != nil {
 		t.Fatal(err)
 	}
 	peer, ok := m.GetInfoByPubKey(target.address.Key)
-	if !ok || !peer.IsRelay() || peer.GetStatus() != "Online" {
-		t.Fatal("relayed target is not online")
+	if !ok || peer.GetStatus() != "Online" {
+		t.Fatal("target is not online")
+	}
+	if os.Getenv("GULLIX_CONNECT_TEST_MODE") != "unified" && !peer.IsRelay() {
+		t.Fatal("target did not use a relay")
+	}
+	if err := m.Connect(ctx, target.address.Key); err != nil {
+		t.Fatal(err)
 	}
 	rtt, err := peer.MeasureLatency(ctx, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("three real nodes: selected relay %s, target online, application RTT %s", relay.address.Key, rtt)
+	t.Logf("three real nodes: target online, relayed=%v, application RTT %s", peer.IsRelay(), rtt)
 }
