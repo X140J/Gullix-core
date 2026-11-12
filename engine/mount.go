@@ -381,3 +381,9 @@ func (s *CoreGrpcServer) AutoRelayConnect(c context.Context, r *core_grpc.AutoRe
 
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
+
+func (s *CoreGrpcServer) ReAutoConnect(context.Context, *core_grpc.NullRequest) (*core_grpc.BaseResponse, error) {
+	s.coreMgr.AutoConnectTargets()
+
+	return &core_grpc.BaseResponse{Success: true}, nil
+}

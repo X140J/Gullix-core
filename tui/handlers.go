@@ -106,6 +106,10 @@ func (m *bashMrg) StartAutoRelayConnect(toPubKey string) error {
 	return err
 }
 
+func (m *bashMrg) StartReAutoConnect() {
+	_, _ = m.client.ReAutoConnect(m.ctx, nil)
+}
+
 func isValidAddr(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {

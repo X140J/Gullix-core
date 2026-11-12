@@ -197,6 +197,7 @@ service CoreEngine {
   rpc StopOnForwardServer (StopOnForwardServerRequest) returns (BaseResponse);
   rpc UpdateConfig (UpdateConfigRequest) returns (BaseResponse);
   rpc DeleteForward (DeleteForwardServerRequest) returns (BaseResponse);
+  rpc ReAutoConnect (NullRequest) returns (BaseResponse);
 
   // 控制类
   rpc Connect (ConnectRequest) returns (BaseResponse);

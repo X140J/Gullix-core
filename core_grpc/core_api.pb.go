@@ -2029,7 +2029,7 @@ const file_core_api_proto_rawDesc = "" +
 	"\vRelayPubKey\x18\x01 \x01(\tR\vRelayPubKey\x12\x1a\n" +
 	"\bToPubKey\x18\x02 \x01(\tR\bToPubKey\".\n" +
 	"\x10AutoRelayRequest\x12\x1a\n" +
-	"\bToPubKey\x18\x01 \x01(\tR\bToPubKey2\xff\x11\n" +
+	"\bToPubKey\x18\x01 \x01(\tR\bToPubKey2\xbf\x12\n" +
 	"\n" +
 	"CoreEngine\x12C\n" +
 	"\vGetViewInfo\x12\x15.JettyNat.NullRequest\x1a\x1d.JettyNat.GetViewInfoResponse\x12\\\n" +
@@ -2043,7 +2043,8 @@ const file_core_api_proto_rawDesc = "" +
 	"\rSetNewForward\x12\x1e.JettyNat.SetNewForwardRequest\x1a\x16.JettyNat.BaseResponse\x12S\n" +
 	"\x13StopOnForwardServer\x12$.JettyNat.StopOnForwardServerRequest\x1a\x16.JettyNat.BaseResponse\x12E\n" +
 	"\fUpdateConfig\x12\x1d.JettyNat.UpdateConfigRequest\x1a\x16.JettyNat.BaseResponse\x12M\n" +
-	"\rDeleteForward\x12$.JettyNat.DeleteForwardServerRequest\x1a\x16.JettyNat.BaseResponse\x12;\n" +
+	"\rDeleteForward\x12$.JettyNat.DeleteForwardServerRequest\x1a\x16.JettyNat.BaseResponse\x12>\n" +
+	"\rReAutoConnect\x12\x15.JettyNat.NullRequest\x1a\x16.JettyNat.BaseResponse\x12;\n" +
 	"\aConnect\x12\x18.JettyNat.ConnectRequest\x1a\x16.JettyNat.BaseResponse\x12K\n" +
 	"\x12StartForwardByName\x12\x1d.JettyNat.StartForwardRequest\x1a\x16.JettyNat.BaseResponse\x12G\n" +
 	"\rDirectConnect\x12\x1e.JettyNat.DirectConnectRequest\x1a\x16.JettyNat.BaseResponse\x12E\n" +
@@ -2136,54 +2137,56 @@ var file_core_api_proto_depIdxs = []int32{
 	20, // 20: JettyNat.CoreEngine.StopOnForwardServer:input_type -> JettyNat.StopOnForwardServerRequest
 	13, // 21: JettyNat.CoreEngine.UpdateConfig:input_type -> JettyNat.UpdateConfigRequest
 	21, // 22: JettyNat.CoreEngine.DeleteForward:input_type -> JettyNat.DeleteForwardServerRequest
-	23, // 23: JettyNat.CoreEngine.Connect:input_type -> JettyNat.ConnectRequest
-	31, // 24: JettyNat.CoreEngine.StartForwardByName:input_type -> JettyNat.StartForwardRequest
-	22, // 25: JettyNat.CoreEngine.DirectConnect:input_type -> JettyNat.DirectConnectRequest
-	24, // 26: JettyNat.CoreEngine.JettyConnect:input_type -> JettyNat.JettyConnectRequest
-	14, // 27: JettyNat.CoreEngine.DisconnectInfoByName:input_type -> JettyNat.GetInfoByNameRequest
-	14, // 28: JettyNat.CoreEngine.RemoveInfoByName:input_type -> JettyNat.GetInfoByNameRequest
-	14, // 29: JettyNat.CoreEngine.ReconnectInfoByName:input_type -> JettyNat.GetInfoByNameRequest
-	7,  // 30: JettyNat.CoreEngine.RestartEngine:input_type -> JettyNat.GetAllConnectionsRequest
-	7,  // 31: JettyNat.CoreEngine.CloseCore:input_type -> JettyNat.GetAllConnectionsRequest
-	14, // 32: JettyNat.CoreEngine.StartTunMode:input_type -> JettyNat.GetInfoByNameRequest
-	30, // 33: JettyNat.CoreEngine.ToPubKeyConnect:input_type -> JettyNat.ToPubKeyConnectRequest
-	32, // 34: JettyNat.CoreEngine.RelayConnect:input_type -> JettyNat.RelayConnectRequest
-	33, // 35: JettyNat.CoreEngine.AutoRelayConnect:input_type -> JettyNat.AutoRelayRequest
-	25, // 36: JettyNat.CoreEngine.SubscribeConnect:input_type -> JettyNat.SubscribeConnectRequest
-	25, // 37: JettyNat.CoreEngine.SubscribeForward:input_type -> JettyNat.SubscribeConnectRequest
-	25, // 38: JettyNat.CoreEngine.SubscribeCurrentSpeed:input_type -> JettyNat.SubscribeConnectRequest
-	25, // 39: JettyNat.CoreEngine.SubscribeCoreMsg:input_type -> JettyNat.SubscribeConnectRequest
-	29, // 40: JettyNat.CoreEngine.GetViewInfo:output_type -> JettyNat.GetViewInfoResponse
-	8,  // 41: JettyNat.CoreEngine.GetAllConnections:output_type -> JettyNat.GetAllConnectionsResponse
-	10, // 42: JettyNat.CoreEngine.GetOnForwardServers:output_type -> JettyNat.GetOnForwardServersResponse
-	12, // 43: JettyNat.CoreEngine.GetCoreConfig:output_type -> JettyNat.GetCoreConfigResponse
-	15, // 44: JettyNat.CoreEngine.GetInfoByName:output_type -> JettyNat.GetInfoByNameResponse
-	16, // 45: JettyNat.CoreEngine.GetInfoConnections:output_type -> JettyNat.GetInfoConnectionsResponse
-	17, // 46: JettyNat.CoreEngine.GetInfoForwards:output_type -> JettyNat.GetInfoForwardsResponse
-	18, // 47: JettyNat.CoreEngine.GetInfoOnForwards:output_type -> JettyNat.GetInfoOnForwardsResponse
-	4,  // 48: JettyNat.CoreEngine.SetNewForward:output_type -> JettyNat.BaseResponse
-	4,  // 49: JettyNat.CoreEngine.StopOnForwardServer:output_type -> JettyNat.BaseResponse
-	4,  // 50: JettyNat.CoreEngine.UpdateConfig:output_type -> JettyNat.BaseResponse
-	4,  // 51: JettyNat.CoreEngine.DeleteForward:output_type -> JettyNat.BaseResponse
-	4,  // 52: JettyNat.CoreEngine.Connect:output_type -> JettyNat.BaseResponse
-	4,  // 53: JettyNat.CoreEngine.StartForwardByName:output_type -> JettyNat.BaseResponse
-	4,  // 54: JettyNat.CoreEngine.DirectConnect:output_type -> JettyNat.BaseResponse
-	4,  // 55: JettyNat.CoreEngine.JettyConnect:output_type -> JettyNat.BaseResponse
-	4,  // 56: JettyNat.CoreEngine.DisconnectInfoByName:output_type -> JettyNat.BaseResponse
-	4,  // 57: JettyNat.CoreEngine.RemoveInfoByName:output_type -> JettyNat.BaseResponse
-	4,  // 58: JettyNat.CoreEngine.ReconnectInfoByName:output_type -> JettyNat.BaseResponse
-	4,  // 59: JettyNat.CoreEngine.RestartEngine:output_type -> JettyNat.BaseResponse
-	4,  // 60: JettyNat.CoreEngine.CloseCore:output_type -> JettyNat.BaseResponse
-	4,  // 61: JettyNat.CoreEngine.StartTunMode:output_type -> JettyNat.BaseResponse
-	4,  // 62: JettyNat.CoreEngine.ToPubKeyConnect:output_type -> JettyNat.BaseResponse
-	4,  // 63: JettyNat.CoreEngine.RelayConnect:output_type -> JettyNat.BaseResponse
-	4,  // 64: JettyNat.CoreEngine.AutoRelayConnect:output_type -> JettyNat.BaseResponse
-	26, // 65: JettyNat.CoreEngine.SubscribeConnect:output_type -> JettyNat.InfoConnected
-	27, // 66: JettyNat.CoreEngine.SubscribeForward:output_type -> JettyNat.NewForwardMsg
-	28, // 67: JettyNat.CoreEngine.SubscribeCurrentSpeed:output_type -> JettyNat.CurrentSpeedMsg
-	5,  // 68: JettyNat.CoreEngine.SubscribeCoreMsg:output_type -> JettyNat.CoreMsg
-	40, // [40:69] is the sub-list for method output_type
-	11, // [11:40] is the sub-list for method input_type
+	6,  // 23: JettyNat.CoreEngine.ReAutoConnect:input_type -> JettyNat.NullRequest
+	23, // 24: JettyNat.CoreEngine.Connect:input_type -> JettyNat.ConnectRequest
+	31, // 25: JettyNat.CoreEngine.StartForwardByName:input_type -> JettyNat.StartForwardRequest
+	22, // 26: JettyNat.CoreEngine.DirectConnect:input_type -> JettyNat.DirectConnectRequest
+	24, // 27: JettyNat.CoreEngine.JettyConnect:input_type -> JettyNat.JettyConnectRequest
+	14, // 28: JettyNat.CoreEngine.DisconnectInfoByName:input_type -> JettyNat.GetInfoByNameRequest
+	14, // 29: JettyNat.CoreEngine.RemoveInfoByName:input_type -> JettyNat.GetInfoByNameRequest
+	14, // 30: JettyNat.CoreEngine.ReconnectInfoByName:input_type -> JettyNat.GetInfoByNameRequest
+	7,  // 31: JettyNat.CoreEngine.RestartEngine:input_type -> JettyNat.GetAllConnectionsRequest
+	7,  // 32: JettyNat.CoreEngine.CloseCore:input_type -> JettyNat.GetAllConnectionsRequest
+	14, // 33: JettyNat.CoreEngine.StartTunMode:input_type -> JettyNat.GetInfoByNameRequest
+	30, // 34: JettyNat.CoreEngine.ToPubKeyConnect:input_type -> JettyNat.ToPubKeyConnectRequest
+	32, // 35: JettyNat.CoreEngine.RelayConnect:input_type -> JettyNat.RelayConnectRequest
+	33, // 36: JettyNat.CoreEngine.AutoRelayConnect:input_type -> JettyNat.AutoRelayRequest
+	25, // 37: JettyNat.CoreEngine.SubscribeConnect:input_type -> JettyNat.SubscribeConnectRequest
+	25, // 38: JettyNat.CoreEngine.SubscribeForward:input_type -> JettyNat.SubscribeConnectRequest
+	25, // 39: JettyNat.CoreEngine.SubscribeCurrentSpeed:input_type -> JettyNat.SubscribeConnectRequest
+	25, // 40: JettyNat.CoreEngine.SubscribeCoreMsg:input_type -> JettyNat.SubscribeConnectRequest
+	29, // 41: JettyNat.CoreEngine.GetViewInfo:output_type -> JettyNat.GetViewInfoResponse
+	8,  // 42: JettyNat.CoreEngine.GetAllConnections:output_type -> JettyNat.GetAllConnectionsResponse
+	10, // 43: JettyNat.CoreEngine.GetOnForwardServers:output_type -> JettyNat.GetOnForwardServersResponse
+	12, // 44: JettyNat.CoreEngine.GetCoreConfig:output_type -> JettyNat.GetCoreConfigResponse
+	15, // 45: JettyNat.CoreEngine.GetInfoByName:output_type -> JettyNat.GetInfoByNameResponse
+	16, // 46: JettyNat.CoreEngine.GetInfoConnections:output_type -> JettyNat.GetInfoConnectionsResponse
+	17, // 47: JettyNat.CoreEngine.GetInfoForwards:output_type -> JettyNat.GetInfoForwardsResponse
+	18, // 48: JettyNat.CoreEngine.GetInfoOnForwards:output_type -> JettyNat.GetInfoOnForwardsResponse
+	4,  // 49: JettyNat.CoreEngine.SetNewForward:output_type -> JettyNat.BaseResponse
+	4,  // 50: JettyNat.CoreEngine.StopOnForwardServer:output_type -> JettyNat.BaseResponse
+	4,  // 51: JettyNat.CoreEngine.UpdateConfig:output_type -> JettyNat.BaseResponse
+	4,  // 52: JettyNat.CoreEngine.DeleteForward:output_type -> JettyNat.BaseResponse
+	4,  // 53: JettyNat.CoreEngine.ReAutoConnect:output_type -> JettyNat.BaseResponse
+	4,  // 54: JettyNat.CoreEngine.Connect:output_type -> JettyNat.BaseResponse
+	4,  // 55: JettyNat.CoreEngine.StartForwardByName:output_type -> JettyNat.BaseResponse
+	4,  // 56: JettyNat.CoreEngine.DirectConnect:output_type -> JettyNat.BaseResponse
+	4,  // 57: JettyNat.CoreEngine.JettyConnect:output_type -> JettyNat.BaseResponse
+	4,  // 58: JettyNat.CoreEngine.DisconnectInfoByName:output_type -> JettyNat.BaseResponse
+	4,  // 59: JettyNat.CoreEngine.RemoveInfoByName:output_type -> JettyNat.BaseResponse
+	4,  // 60: JettyNat.CoreEngine.ReconnectInfoByName:output_type -> JettyNat.BaseResponse
+	4,  // 61: JettyNat.CoreEngine.RestartEngine:output_type -> JettyNat.BaseResponse
+	4,  // 62: JettyNat.CoreEngine.CloseCore:output_type -> JettyNat.BaseResponse
+	4,  // 63: JettyNat.CoreEngine.StartTunMode:output_type -> JettyNat.BaseResponse
+	4,  // 64: JettyNat.CoreEngine.ToPubKeyConnect:output_type -> JettyNat.BaseResponse
+	4,  // 65: JettyNat.CoreEngine.RelayConnect:output_type -> JettyNat.BaseResponse
+	4,  // 66: JettyNat.CoreEngine.AutoRelayConnect:output_type -> JettyNat.BaseResponse
+	26, // 67: JettyNat.CoreEngine.SubscribeConnect:output_type -> JettyNat.InfoConnected
+	27, // 68: JettyNat.CoreEngine.SubscribeForward:output_type -> JettyNat.NewForwardMsg
+	28, // 69: JettyNat.CoreEngine.SubscribeCurrentSpeed:output_type -> JettyNat.CurrentSpeedMsg
+	5,  // 70: JettyNat.CoreEngine.SubscribeCoreMsg:output_type -> JettyNat.CoreMsg
+	41, // [41:71] is the sub-list for method output_type
+	11, // [11:41] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
 	11, // [11:11] is the sub-list for extension extendee
 	0,  // [0:11] is the sub-list for field type_name

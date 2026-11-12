@@ -105,6 +105,10 @@ func (m *NatInfoManager) init() error {
 	return nil
 }
 
+func (m *NatInfoManager) AutoConnectTargets() {
+	autoConnectTargets(m.Ctx, LoadAutoConnKeys(autoConnPath), m.DirectConnect, m.ToPubKeyConnect)
+}
+
 // GetUDPConn 开启一个UDPConn
 func (m *NatInfoManager) GetUDPConn(addr *net.UDPAddr) (*net.UDPConn, error) {
 	pc, err := net.ListenUDP("udp", addr)

@@ -31,6 +31,7 @@ const (
 	CoreEngine_StopOnForwardServer_FullMethodName   = "/JettyNat.CoreEngine/StopOnForwardServer"
 	CoreEngine_UpdateConfig_FullMethodName          = "/JettyNat.CoreEngine/UpdateConfig"
 	CoreEngine_DeleteForward_FullMethodName         = "/JettyNat.CoreEngine/DeleteForward"
+	CoreEngine_ReAutoConnect_FullMethodName         = "/JettyNat.CoreEngine/ReAutoConnect"
 	CoreEngine_Connect_FullMethodName               = "/JettyNat.CoreEngine/Connect"
 	CoreEngine_StartForwardByName_FullMethodName    = "/JettyNat.CoreEngine/StartForwardByName"
 	CoreEngine_DirectConnect_FullMethodName         = "/JettyNat.CoreEngine/DirectConnect"
@@ -68,6 +69,7 @@ type CoreEngineClient interface {
 	StopOnForwardServer(ctx context.Context, in *StopOnForwardServerRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	UpdateConfig(ctx context.Context, in *UpdateConfigRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	DeleteForward(ctx context.Context, in *DeleteForwardServerRequest, opts ...grpc.CallOption) (*BaseResponse, error)
+	ReAutoConnect(ctx context.Context, in *NullRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	// 控制类
 	Connect(ctx context.Context, in *ConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	StartForwardByName(ctx context.Context, in *StartForwardRequest, opts ...grpc.CallOption) (*BaseResponse, error)
@@ -211,6 +213,16 @@ func (c *coreEngineClient) DeleteForward(ctx context.Context, in *DeleteForwardS
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(BaseResponse)
 	err := c.cc.Invoke(ctx, CoreEngine_DeleteForward_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreEngineClient) ReAutoConnect(ctx context.Context, in *NullRequest, opts ...grpc.CallOption) (*BaseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseResponse)
+	err := c.cc.Invoke(ctx, CoreEngine_ReAutoConnect_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -441,6 +453,7 @@ type CoreEngineServer interface {
 	StopOnForwardServer(context.Context, *StopOnForwardServerRequest) (*BaseResponse, error)
 	UpdateConfig(context.Context, *UpdateConfigRequest) (*BaseResponse, error)
 	DeleteForward(context.Context, *DeleteForwardServerRequest) (*BaseResponse, error)
+	ReAutoConnect(context.Context, *NullRequest) (*BaseResponse, error)
 	// 控制类
 	Connect(context.Context, *ConnectRequest) (*BaseResponse, error)
 	StartForwardByName(context.Context, *StartForwardRequest) (*BaseResponse, error)
@@ -505,6 +518,9 @@ func (UnimplementedCoreEngineServer) UpdateConfig(context.Context, *UpdateConfig
 }
 func (UnimplementedCoreEngineServer) DeleteForward(context.Context, *DeleteForwardServerRequest) (*BaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteForward not implemented")
+}
+func (UnimplementedCoreEngineServer) ReAutoConnect(context.Context, *NullRequest) (*BaseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReAutoConnect not implemented")
 }
 func (UnimplementedCoreEngineServer) Connect(context.Context, *ConnectRequest) (*BaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Connect not implemented")
@@ -790,6 +806,24 @@ func _CoreEngine_DeleteForward_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CoreEngineServer).DeleteForward(ctx, req.(*DeleteForwardServerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CoreEngine_ReAutoConnect_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NullRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreEngineServer).ReAutoConnect(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreEngine_ReAutoConnect_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreEngineServer).ReAutoConnect(ctx, req.(*NullRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1126,6 +1160,10 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteForward",
 			Handler:    _CoreEngine_DeleteForward_Handler,
+		},
+		{
+			MethodName: "ReAutoConnect",
+			Handler:    _CoreEngine_ReAutoConnect_Handler,
 		},
 		{
 			MethodName: "Connect",

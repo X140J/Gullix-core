@@ -446,6 +446,15 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 			},
 
 			{
+				Name:        "reAutoConnect",
+				Description: "重新连接autoconn的目标",
+				Handler: func(args string) {
+					manager.StartReAutoConnect()
+					uiMessage(tui.RoleSystem, fmt.Sprintf("restart autoconnect"))
+				},
+			},
+
+			{
 				Name: "exit", Description: "Quit", Handler: func(_ string) {
 					shutdown()
 				},
@@ -559,7 +568,7 @@ func MashStatusPanel(s coreStatus) string {
 			"Connections  %v\n"+
 			"Port Forwards  %v\n"+
 			"\nLive Traffic\n"+
-			"↑ Upload  %s\n"+
+			"↑ Upload    %s\n"+
 			"↓ Download  %s\n",
 		marker,
 		formatStatusValue(s.alive),
