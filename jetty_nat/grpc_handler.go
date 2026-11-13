@@ -302,7 +302,11 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 	go func() {
 		var wg sync.WaitGroup
 		for _, v := range infos {
-			if v == nil || v == j.info || v.IsRelay() {
+			ip := net.ParseIP(v.Addr.String())
+			if v == nil ||
+				v == j.info ||
+				v.IsRelay() ||
+				isNonPublicIP(ip) {
 				continue
 			}
 			wg.Go(func() {
@@ -335,6 +339,18 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 	}
 
 	return nil, errors.New(fmt.Sprintf("未找到目标"))
+}
+
+func isNonPublicIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	return ip.IsPrivate() ||
+		ip.IsLoopback() ||
+		ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() ||
+		ip.IsUnspecified() ||
+		ip.IsMulticast()
 }
 
 // SetIfAbsent 尝试插入, 返回 true 表示 key 已存在(本次未插入)
