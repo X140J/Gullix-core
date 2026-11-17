@@ -161,6 +161,20 @@ message CurrentSpeedMsg {
 message GetViewInfoResponse {
   int32 ConnectionNum = 1;
   int32 OnForwardNum = 2;
+  string Network = 3;
+  NetworkDiagnosticDTO NetworkDiagnostic = 4;
+}
+
+message NetworkDiagnosticDTO {
+  string State = 1;
+  bool Reachable = 2;
+  string MappedAddr = 3;
+  string Mapping = 4;
+  string Filtering = 5;
+  string Server = 6;
+  string CheckedAt = 7;
+  string Detail = 8;
+  string Scope = 9;
 }
 
 message ToPubKeyConnectRequest {

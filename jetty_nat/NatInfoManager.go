@@ -86,6 +86,9 @@ type NatInfoManager struct {
 	OccupiedIP    []*net.IPNet
 	CurrentSpeed  CurrentSpeed
 
+	networkMu sync.RWMutex
+	network   NetworkDiagnostic
+
 	Cancel context.CancelFunc
 	Ctx    context.Context
 
@@ -197,6 +200,18 @@ func (m *NatInfoManager) GetAllConnections() []*Info {
 	m.mu.Unlock()
 
 	return JettyInfos
+}
+
+func (m *NatInfoManager) GetNetworkDiagnostic() NetworkDiagnostic {
+	m.networkMu.RLock()
+	defer m.networkMu.RUnlock()
+	return m.network
+}
+
+func (m *NatInfoManager) setNetworkDiagnostic(result NetworkDiagnostic) {
+	m.networkMu.Lock()
+	m.network = result
+	m.networkMu.Unlock()
 }
 
 func (m *NatInfoManager) GetAllConnectionsOrderByName() []*Info {

@@ -88,3 +88,10 @@ func formatStatusValue(alive bool) string {
 	}
 	return tui.Styled(tui.Color(0xFF4500), "Offline")
 }
+
+func formatNetworkStatus(network string) string {
+	if strings.TrimSpace(network) == "" {
+		return "Checking..."
+	}
+	return network
+}

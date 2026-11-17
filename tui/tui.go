@@ -473,7 +473,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 		Title:      "Status",
 		Width:      -30,
 		MinWidth:   15,
-		Scrollable: false,
+		Scrollable: true,
 	})
 
 	refreshPanel = func() {
@@ -567,6 +567,7 @@ func MashStatusPanel(s coreStatus) string {
 			"%s State: %s\n\n"+
 			"Connections  %v\n"+
 			"Port Forwards  %v\n"+
+			"Network  %s\n"+
 			"\nLive Traffic\n"+
 			"↑ Upload    %s\n"+
 			"↓ Download  %s\n",
@@ -574,6 +575,7 @@ func MashStatusPanel(s coreStatus) string {
 		formatStatusValue(s.alive),
 		s.connectNum,
 		s.forwardNum,
+		formatNetworkStatus(s.network),
 		FormatBytesPerSec(s.speed.Up),
 		FormatBytesPerSec(s.speed.Down),
 	)

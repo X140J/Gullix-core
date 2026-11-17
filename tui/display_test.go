@@ -47,9 +47,10 @@ func TestMashStatusPanelUsesReadableLabels(t *testing.T) {
 		connectNum: 3,
 		forwardNum: 2,
 		speed:      currentSpeed{Up: 1024, Down: 2048},
+		network:    "STUN reachable · 203.0.113.4:50000",
 	})
 
-	for _, want := range []string{"Core Status", "Online", "Connections", "Port Forwards", "Upload", "Download", "1.00 KB/s", "2.00 KB/s"} {
+	for _, want := range []string{"Core Status", "Online", "Connections", "Port Forwards", "Upload", "Download", "1.00 KB/s", "2.00 KB/s", "Network", "STUN reachable", "203.0.113.4:50000"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("status panel missing %q: %q", want, got)
 		}

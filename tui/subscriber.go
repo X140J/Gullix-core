@@ -26,6 +26,7 @@ type coreStatus struct {
 	connectNum int32
 	forwardNum int32
 	speed      currentSpeed
+	network    string
 }
 
 type subscriber struct {
@@ -205,6 +206,7 @@ func subscriberBroker(client core_grpc.CoreEngineClient, ctx context.Context, wg
 				connectNum: info.ConnectionNum,
 				forwardNum: info.OnForwardNum,
 				speed:      currentSpeed{recv.Up, recv.Down},
+				network:    info.Network,
 			}) {
 				return
 			}

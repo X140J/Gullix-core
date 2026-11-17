@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -120,10 +121,13 @@ func TestStatusUpdatesRefreshConnectionDelay(t *testing.T) {
 			t.Error("event forwarder did not stop")
 		}
 	})
-	for range 2 {
-		sub.coreStatusCh <- coreStatus{alive: true}
+	for _, network := range []string{"Checking...", "Mapping: endpoint_independent"} {
+		sub.coreStatusCh <- coreStatus{alive: true, network: network}
 		select {
-		case <-statuses:
+		case rendered := <-statuses:
+			if !strings.Contains(rendered, network) {
+				t.Fatalf("network observation was not refreshed: %q", rendered)
+			}
 		case <-time.After(time.Second):
 			t.Fatal("status update was not forwarded")
 		}

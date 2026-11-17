@@ -95,6 +95,7 @@ func (m *NatInfoManager) init() error {
 		}
 	}()
 
+	m.startNetworkDiagnostics(cfg.Network)
 	if cfg.Lighthouse.AutoConnect {
 		go func() {
 			targets := append([]string{cfg.Lighthouse.Addr}, LoadAutoConnKeys(autoConnPath)...)

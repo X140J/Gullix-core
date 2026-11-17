@@ -35,6 +35,12 @@ Addr        = scpu.top:5504
 On          = false
 ForwardPath = ./config/forward
 
+[NetworkConfig]
+; IPv4 STUN/RFC5780 网络观测；独立诊断 socket，不是 QUIC 的公网端口。
+; 后台启动检测并每 10 分钟刷新；关闭后不向公共 STUN 发送请求。
+Disabled = false
+Server = stunserver2025.stunprotocol.org:3478
+
 ; Tun 模式注意开启管理员模式和放行防火墙
 [TunConfig]
 On          = false

@@ -40,6 +40,7 @@ type AppConfig struct {
 	Key        KeyConfig         `ini:"KeyConfig"`
 	Common     CommonConfig      `ini:"CommonConfig"`
 	Lighthouse LighthouseConfig  `ini:"LighthouseConfig"`
+	Network    NetworkConfig     `ini:"NetworkConfig"`
 	Forward    ForwardConfig     `ini:"ForwardConfig"`
 	Tun        TunConfig         `ini:"TunConfig"`
 	FirstTime  bool              `ini:"FirstTime"`
@@ -71,6 +72,12 @@ type ThemeConfig struct {
 type LighthouseConfig struct {
 	AutoConnect bool   `ini:"AutoConnect"`
 	Addr        string `ini:"Addr"`
+}
+
+// Empty Server uses DefaultSTUNServer. Disabled opts out of public probes.
+type NetworkConfig struct {
+	Disabled bool   `ini:"Disabled"`
+	Server   string `ini:"Server"`
 }
 
 type CommonConfig struct {

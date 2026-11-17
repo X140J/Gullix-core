@@ -313,9 +313,12 @@ func (*CoreGrpcServer) SubscribeCoreMsg(r *core_grpc.SubscribeConnectRequest, st
 }
 
 func (s *CoreGrpcServer) GetViewInfo(context.Context, *core_grpc.NullRequest) (*core_grpc.GetViewInfoResponse, error) {
+	network := s.coreMgr.GetNetworkDiagnostic()
 	return &core_grpc.GetViewInfoResponse{
-		OnForwardNum:  int32(len(s.coreMgr.GetAllOnForWardServers())),
-		ConnectionNum: int32(len(s.coreMgr.GetAllConnections())),
+		OnForwardNum:      int32(len(s.coreMgr.GetAllOnForWardServers())),
+		ConnectionNum:     int32(len(s.coreMgr.GetAllConnections())),
+		Network:           network.Summary(),
+		NetworkDiagnostic: s.coreMgr.NetworkDiagnosticDTO(),
 	}, nil
 }
 
