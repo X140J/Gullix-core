@@ -525,19 +525,33 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 	if r == nil || j.info == nil {
 		return nil, errors.New("无效中继请求")
 	}
-	info, ok := NatInfoMgr.GetInfoByPubKey(r.ToPubKey)
+	m := GetManager()
+	if m == nil || m.Config == nil {
+		return nil, errors.New("节点管理器未初始化")
+	}
+	source := j.info.GetPubKey()
+	if source == "" || !m.currentOnlinePeer(j.info) {
+		return nil, errors.New("中继请求必须来自在线节点")
+	}
+	if r.FromPubKey != "" && r.FromPubKey != source {
+		return nil, errors.New("中继请求的源节点身份不匹配")
+	}
+	info, ok := m.GetInfoByPubKey(r.ToPubKey)
 	if r.RequireDirect && (!directOnlinePeer(j.info) || !ok || !directOnlinePeer(info) || info == j.info) {
 		return nil, errors.New("自动中继只允许两端均为在线直连节点")
 	}
-	if !ok {
-		err := NatInfoMgr.ToPubKeyConnect(r.ToPubKey)
+	if !m.currentOnlinePeer(info) {
+		err := m.toPubKeyConnect(c, r.ToPubKey)
 		if err != nil {
 			return &jetty_grpc.BaseRespown{Success: false}, fmt.Errorf("中继未成功连接请求目标: %s", err)
 		}
-		info, ok = NatInfoMgr.GetInfoByPubKey(r.ToPubKey)
-		if !ok {
+		info, ok = m.GetInfoByPubKey(r.ToPubKey)
+		if !ok || !m.currentOnlinePeer(info) {
 			return nil, errors.New("中继无效目标")
 		}
+	}
+	if info == j.info {
+		return nil, errors.New("中继源节点和目标节点不能相同")
 	}
 	f, ok := j.info.GetForwardByID(r.ForwardId)
 	if !ok {
@@ -549,7 +563,7 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 	defer stop()
 
 	forward := &Forward{
-		Name: fmt.Sprintf("%s-relay->%s", NatInfoMgr.Config.Key.PublicKey, r.ToPubKey),
+		Name: fmt.Sprintf("%s-relay->%s", m.Config.Key.PublicKey, r.ToPubKey),
 		Info: ForwardInfo{
 			LAddr: f.Info.RAddr,
 			RAddr: "127.0.0.1:0",
@@ -568,13 +582,14 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 		case <-f.context().Done():
 		case <-forward.context().Done():
 		}
+		m.forgetRelaySession(forward)
 		f.Stop()
 		forward.Stop()
 		_ = info.requestStopForward(id)
 		_ = j.info.requestStopForward(f.UUID)
 	}()
 
-	response, err := info.grpcClient.RelayConnectIncoming(setupCtx, &jetty_grpc.RelayConnectIncomingRequest{ForwardId: id})
+	response, err := info.grpcClient.RelayConnectIncoming(setupCtx, &jetty_grpc.RelayConnectIncomingRequest{ForwardId: id, SourcePubKey: source})
 	if err == nil && (response == nil || !response.Success) {
 		err = errors.New("目标未确认中继连接")
 	}
@@ -582,11 +597,22 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 		info.stopRemoteForward(id)
 		return nil, fmt.Errorf("目标出错: %s", err)
 	}
+	if !m.recordRelaySession(relaySession{source: source, target: info.GetPubKey(), sourceLeg: f, targetLeg: forward}) {
+		return nil, errors.New("中继转发已关闭")
+	}
 
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }
 
 func (j *jettyControlServer) RelayConnectIncoming(c context.Context, r *jetty_grpc.RelayConnectIncomingRequest) (*jetty_grpc.BaseRespown, error) {
+	if j.info == nil || r == nil {
+		return nil, errors.New("无效中继请求")
+	}
+	m := GetManager()
+	via := j.info.GetPubKey()
+	if m == nil || !m.currentOnlinePeer(j.info) || via == "" {
+		return nil, errors.New("中继请求必须来自在线节点")
+	}
 	f, ok := j.info.GetForwardByID(r.ForwardId)
 	if !ok {
 		return nil, fmt.Errorf("未找到对应转发: %s", r.ForwardId)
@@ -597,12 +623,10 @@ func (j *jettyControlServer) RelayConnectIncoming(c context.Context, r *jetty_gr
 		return nil, fmt.Errorf("RAddr %s 出错: %s", f.Info.RAddr, err)
 	}
 
-	info, err := NatInfoMgr.connectRelayIncoming(c, addr)
+	_, err = m.dialAndRegister(c, addr, &relayPath{peer: r.SourcePubKey, via: via, forward: f})
 	if err != nil {
 		return nil, fmt.Errorf("连接失败: %s", err)
 	}
-
-	info.SetRelay(true)
 
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }

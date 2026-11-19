@@ -1204,6 +1204,7 @@ func (x *RelayRequest) GetRequireDirect() bool {
 type RelayConnectIncomingRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ForwardId     string                 `protobuf:"bytes,1,opt,name=ForwardId,proto3" json:"ForwardId,omitempty"`
+	SourcePubKey  string                 `protobuf:"bytes,2,opt,name=SourcePubKey,proto3" json:"SourcePubKey,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1241,6 +1242,13 @@ func (*RelayConnectIncomingRequest) Descriptor() ([]byte, []int) {
 func (x *RelayConnectIncomingRequest) GetForwardId() string {
 	if x != nil {
 		return x.ForwardId
+	}
+	return ""
+}
+
+func (x *RelayConnectIncomingRequest) GetSourcePubKey() string {
+	if x != nil {
+		return x.SourcePubKey
 	}
 	return ""
 }
@@ -1341,6 +1349,330 @@ func (x *AutoRelayConnectRespown) GetTargetRttNs() int64 {
 	return 0
 }
 
+type GetConnectionMapRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UUID          []byte                 `protobuf:"bytes,1,opt,name=UUID,proto3" json:"UUID,omitempty"`
+	Map           map[string]*List       `protobuf:"bytes,2,rep,name=Map,proto3" json:"Map,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	FormPubkey    string                 `protobuf:"bytes,3,opt,name=FormPubkey,proto3" json:"FormPubkey,omitempty"`
+	Time          string                 `protobuf:"bytes,4,opt,name=Time,proto3" json:"Time,omitempty"`
+	RemainingHops *uint32                `protobuf:"varint,5,opt,name=remaining_hops,json=remainingHops,proto3,oneof" json:"remaining_hops,omitempty"`
+	NodeBudget    *uint32                `protobuf:"varint,6,opt,name=node_budget,json=nodeBudget,proto3,oneof" json:"node_budget,omitempty"`
+	Visited       []string               `protobuf:"bytes,7,rep,name=visited,proto3" json:"visited,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetConnectionMapRequest) Reset() {
+	*x = GetConnectionMapRequest{}
+	mi := &file_jetty_grpc_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConnectionMapRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConnectionMapRequest) ProtoMessage() {}
+
+func (x *GetConnectionMapRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_jetty_grpc_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConnectionMapRequest.ProtoReflect.Descriptor instead.
+func (*GetConnectionMapRequest) Descriptor() ([]byte, []int) {
+	return file_jetty_grpc_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *GetConnectionMapRequest) GetUUID() []byte {
+	if x != nil {
+		return x.UUID
+	}
+	return nil
+}
+
+func (x *GetConnectionMapRequest) GetMap() map[string]*List {
+	if x != nil {
+		return x.Map
+	}
+	return nil
+}
+
+func (x *GetConnectionMapRequest) GetFormPubkey() string {
+	if x != nil {
+		return x.FormPubkey
+	}
+	return ""
+}
+
+func (x *GetConnectionMapRequest) GetTime() string {
+	if x != nil {
+		return x.Time
+	}
+	return ""
+}
+
+func (x *GetConnectionMapRequest) GetRemainingHops() uint32 {
+	if x != nil && x.RemainingHops != nil {
+		return *x.RemainingHops
+	}
+	return 0
+}
+
+func (x *GetConnectionMapRequest) GetNodeBudget() uint32 {
+	if x != nil && x.NodeBudget != nil {
+		return *x.NodeBudget
+	}
+	return 0
+}
+
+func (x *GetConnectionMapRequest) GetVisited() []string {
+	if x != nil {
+		return x.Visited
+	}
+	return nil
+}
+
+type List struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	List          []string               `protobuf:"bytes,1,rep,name=list,proto3" json:"list,omitempty"`
+	Relay         map[string]string      `protobuf:"bytes,2,rep,name=relay,proto3" json:"relay,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	RelayedPeers  []string               `protobuf:"bytes,3,rep,name=relayed_peers,json=relayedPeers,proto3" json:"relayed_peers,omitempty"`
+	RelaySessions []*RelaySession        `protobuf:"bytes,4,rep,name=relay_sessions,json=relaySessions,proto3" json:"relay_sessions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *List) Reset() {
+	*x = List{}
+	mi := &file_jetty_grpc_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *List) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*List) ProtoMessage() {}
+
+func (x *List) ProtoReflect() protoreflect.Message {
+	mi := &file_jetty_grpc_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use List.ProtoReflect.Descriptor instead.
+func (*List) Descriptor() ([]byte, []int) {
+	return file_jetty_grpc_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *List) GetList() []string {
+	if x != nil {
+		return x.List
+	}
+	return nil
+}
+
+func (x *List) GetRelay() map[string]string {
+	if x != nil {
+		return x.Relay
+	}
+	return nil
+}
+
+func (x *List) GetRelayedPeers() []string {
+	if x != nil {
+		return x.RelayedPeers
+	}
+	return nil
+}
+
+func (x *List) GetRelaySessions() []*RelaySession {
+	if x != nil {
+		return x.RelaySessions
+	}
+	return nil
+}
+
+type RelaySession struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	SourcePubKey    string                 `protobuf:"bytes,1,opt,name=source_pub_key,json=sourcePubKey,proto3" json:"source_pub_key,omitempty"`
+	TargetPubKey    string                 `protobuf:"bytes,2,opt,name=target_pub_key,json=targetPubKey,proto3" json:"target_pub_key,omitempty"`
+	SourceForwardId string                 `protobuf:"bytes,3,opt,name=source_forward_id,json=sourceForwardId,proto3" json:"source_forward_id,omitempty"`
+	TargetForwardId string                 `protobuf:"bytes,4,opt,name=target_forward_id,json=targetForwardId,proto3" json:"target_forward_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RelaySession) Reset() {
+	*x = RelaySession{}
+	mi := &file_jetty_grpc_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RelaySession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RelaySession) ProtoMessage() {}
+
+func (x *RelaySession) ProtoReflect() protoreflect.Message {
+	mi := &file_jetty_grpc_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RelaySession.ProtoReflect.Descriptor instead.
+func (*RelaySession) Descriptor() ([]byte, []int) {
+	return file_jetty_grpc_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *RelaySession) GetSourcePubKey() string {
+	if x != nil {
+		return x.SourcePubKey
+	}
+	return ""
+}
+
+func (x *RelaySession) GetTargetPubKey() string {
+	if x != nil {
+		return x.TargetPubKey
+	}
+	return ""
+}
+
+func (x *RelaySession) GetSourceForwardId() string {
+	if x != nil {
+		return x.SourceForwardId
+	}
+	return ""
+}
+
+func (x *RelaySession) GetTargetForwardId() string {
+	if x != nil {
+		return x.TargetForwardId
+	}
+	return ""
+}
+
+type RelayMap struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Peer          map[string]string      `protobuf:"bytes,1,rep,name=peer,proto3" json:"peer,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RelayMap) Reset() {
+	*x = RelayMap{}
+	mi := &file_jetty_grpc_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RelayMap) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RelayMap) ProtoMessage() {}
+
+func (x *RelayMap) ProtoReflect() protoreflect.Message {
+	mi := &file_jetty_grpc_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RelayMap.ProtoReflect.Descriptor instead.
+func (*RelayMap) Descriptor() ([]byte, []int) {
+	return file_jetty_grpc_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *RelayMap) GetPeer() map[string]string {
+	if x != nil {
+		return x.Peer
+	}
+	return nil
+}
+
+type GetConnectionMapRespown struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Map           map[string]*List       `protobuf:"bytes,1,rep,name=map,proto3" json:"map,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Partial       bool                   `protobuf:"varint,2,opt,name=partial,proto3" json:"partial,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetConnectionMapRespown) Reset() {
+	*x = GetConnectionMapRespown{}
+	mi := &file_jetty_grpc_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConnectionMapRespown) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConnectionMapRespown) ProtoMessage() {}
+
+func (x *GetConnectionMapRespown) ProtoReflect() protoreflect.Message {
+	mi := &file_jetty_grpc_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConnectionMapRespown.ProtoReflect.Descriptor instead.
+func (*GetConnectionMapRespown) Descriptor() ([]byte, []int) {
+	return file_jetty_grpc_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *GetConnectionMapRespown) GetMap() map[string]*List {
+	if x != nil {
+		return x.Map
+	}
+	return nil
+}
+
+func (x *GetConnectionMapRespown) GetPartial() bool {
+	if x != nil {
+		return x.Partial
+	}
+	return false
+}
+
 var File_jetty_grpc_proto protoreflect.FileDescriptor
 
 const file_jetty_grpc_proto_rawDesc = "" +
@@ -1430,15 +1762,56 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\n" +
 	"FromPubKey\x18\x02 \x01(\tR\n" +
 	"FromPubKey\x12$\n" +
-	"\rRequireDirect\x18\x04 \x01(\bR\rRequireDirect\";\n" +
+	"\rRequireDirect\x18\x04 \x01(\bR\rRequireDirect\"_\n" +
 	"\x1bRelayConnectIncomingRequest\x12\x1c\n" +
-	"\tForwardId\x18\x01 \x01(\tR\tForwardId\"5\n" +
+	"\tForwardId\x18\x01 \x01(\tR\tForwardId\x12\"\n" +
+	"\fSourcePubKey\x18\x02 \x01(\tR\fSourcePubKey\"5\n" +
 	"\x17AutoRelayConnectRequest\x12\x1a\n" +
 	"\bToPubKey\x18\x03 \x01(\tR\bToPubKey\"W\n" +
 	"\x17AutoRelayConnectRespown\x12\x1a\n" +
 	"\bToPubKey\x18\x02 \x01(\tR\bToPubKey\x12 \n" +
-	"\vTargetRttNs\x18\x03 \x01(\x03R\vTargetRttNs2\xb0\n" +
+	"\vTargetRttNs\x18\x03 \x01(\x03R\vTargetRttNs\"\xf6\x02\n" +
+	"\x17GetConnectionMapRequest\x12\x12\n" +
+	"\x04UUID\x18\x01 \x01(\fR\x04UUID\x12<\n" +
+	"\x03Map\x18\x02 \x03(\v2*.JettyNat.GetConnectionMapRequest.MapEntryR\x03Map\x12\x1e\n" +
 	"\n" +
+	"FormPubkey\x18\x03 \x01(\tR\n" +
+	"FormPubkey\x12\x12\n" +
+	"\x04Time\x18\x04 \x01(\tR\x04Time\x12*\n" +
+	"\x0eremaining_hops\x18\x05 \x01(\rH\x00R\rremainingHops\x88\x01\x01\x12$\n" +
+	"\vnode_budget\x18\x06 \x01(\rH\x01R\n" +
+	"nodeBudget\x88\x01\x01\x12\x18\n" +
+	"\avisited\x18\a \x03(\tR\avisited\x1aF\n" +
+	"\bMapEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12$\n" +
+	"\x05value\x18\x02 \x01(\v2\x0e.JettyNat.listR\x05value:\x028\x01B\x11\n" +
+	"\x0f_remaining_hopsB\x0e\n" +
+	"\f_node_budget\"\xe9\x01\n" +
+	"\x04list\x12\x12\n" +
+	"\x04list\x18\x01 \x03(\tR\x04list\x12/\n" +
+	"\x05relay\x18\x02 \x03(\v2\x19.JettyNat.list.RelayEntryR\x05relay\x12#\n" +
+	"\rrelayed_peers\x18\x03 \x03(\tR\frelayedPeers\x12=\n" +
+	"\x0erelay_sessions\x18\x04 \x03(\v2\x16.JettyNat.RelaySessionR\rrelaySessions\x1a8\n" +
+	"\n" +
+	"RelayEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb2\x01\n" +
+	"\fRelaySession\x12$\n" +
+	"\x0esource_pub_key\x18\x01 \x01(\tR\fsourcePubKey\x12$\n" +
+	"\x0etarget_pub_key\x18\x02 \x01(\tR\ftargetPubKey\x12*\n" +
+	"\x11source_forward_id\x18\x03 \x01(\tR\x0fsourceForwardId\x12*\n" +
+	"\x11target_forward_id\x18\x04 \x01(\tR\x0ftargetForwardId\"u\n" +
+	"\brelayMap\x120\n" +
+	"\x04peer\x18\x01 \x03(\v2\x1c.JettyNat.relayMap.PeerEntryR\x04peer\x1a7\n" +
+	"\tPeerEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb9\x01\n" +
+	"\x17GetConnectionMapRespown\x12<\n" +
+	"\x03map\x18\x01 \x03(\v2*.JettyNat.GetConnectionMapRespown.MapEntryR\x03map\x12\x18\n" +
+	"\apartial\x18\x02 \x01(\bR\apartial\x1aF\n" +
+	"\bMapEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12$\n" +
+	"\x05value\x18\x02 \x01(\v2\x0e.JettyNat.listR\x05value:\x028\x012\x8a\v\n" +
 	"\x0eControlService\x129\n" +
 	"\vSendCommand\x12\x14.JettyNat.ControlMsg\x1a\x14.JettyNat.ControlMsg\x124\n" +
 	"\x04Test\x12\x15.JettyNat.BaseRespown\x1a\x15.JettyNat.BaseRespown\x12;\n" +
@@ -1457,7 +1830,8 @@ const file_jetty_grpc_proto_rawDesc = "" +
 	"\x0eToRelayRequest\x12\x16.JettyNat.RelayRequest\x1a\x15.JettyNat.BaseRespown\x12T\n" +
 	"\x14RelayConnectIncoming\x12%.JettyNat.RelayConnectIncomingRequest\x1a\x15.JettyNat.BaseRespown\x12X\n" +
 	"\x10AutoRelayConnect\x12!.JettyNat.AutoRelayConnectRequest\x1a!.JettyNat.AutoRelayConnectRespown\x12>\n" +
-	"\vStopForward\x12\x18.JettyNat.ForwardRespown\x1a\x15.JettyNat.BaseRespownB\x19Z\x17./jetty_grpc;jetty_grpcb\x06proto3"
+	"\vStopForward\x12\x18.JettyNat.ForwardRespown\x1a\x15.JettyNat.BaseRespown\x12X\n" +
+	"\x10GetConnectionMap\x12!.JettyNat.GetConnectionMapRequest\x1a!.JettyNat.GetConnectionMapRespownB\x19Z\x17./jetty_grpc;jetty_grpcb\x06proto3"
 
 var (
 	file_jetty_grpc_proto_rawDescOnce sync.Once
@@ -1471,7 +1845,7 @@ func file_jetty_grpc_proto_rawDescGZIP() []byte {
 	return file_jetty_grpc_proto_rawDescData
 }
 
-var file_jetty_grpc_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_jetty_grpc_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_jetty_grpc_proto_goTypes = []any{
 	(*ControlMsg)(nil),                  // 0: JettyNat.ControlMsg
 	(*BaseRespown)(nil),                 // 1: JettyNat.BaseRespown
@@ -1497,51 +1871,69 @@ var file_jetty_grpc_proto_goTypes = []any{
 	(*RelayConnectIncomingRequest)(nil), // 21: JettyNat.RelayConnectIncomingRequest
 	(*AutoRelayConnectRequest)(nil),     // 22: JettyNat.AutoRelayConnectRequest
 	(*AutoRelayConnectRespown)(nil),     // 23: JettyNat.AutoRelayConnectRespown
+	(*GetConnectionMapRequest)(nil),     // 24: JettyNat.GetConnectionMapRequest
+	(*List)(nil),                        // 25: JettyNat.list
+	(*RelaySession)(nil),                // 26: JettyNat.RelaySession
+	(*RelayMap)(nil),                    // 27: JettyNat.relayMap
+	(*GetConnectionMapRespown)(nil),     // 28: JettyNat.GetConnectionMapRespown
+	nil,                                 // 29: JettyNat.GetConnectionMapRequest.MapEntry
+	nil,                                 // 30: JettyNat.list.RelayEntry
+	nil,                                 // 31: JettyNat.relayMap.PeerEntry
+	nil,                                 // 32: JettyNat.GetConnectionMapRespown.MapEntry
 }
 var file_jetty_grpc_proto_depIdxs = []int32{
 	10, // 0: JettyNat.GetForwardServersRespown.list:type_name -> JettyNat.ForwardServer
 	10, // 1: JettyNat.ForwardRequest.Forward:type_name -> JettyNat.ForwardServer
-	0,  // 2: JettyNat.ControlService.SendCommand:input_type -> JettyNat.ControlMsg
-	1,  // 3: JettyNat.ControlService.Test:input_type -> JettyNat.BaseRespown
-	12, // 4: JettyNat.ControlService.GetPeerInfo:input_type -> JettyNat.Null
-	3,  // 5: JettyNat.ControlService.AuthChallenge:input_type -> JettyNat.AuthChallengeRequest
-	5,  // 6: JettyNat.ControlService.ToJettyConnect:input_type -> JettyNat.ToJettyConnectRequest
-	7,  // 7: JettyNat.ControlService.JettyConnectIncoming:input_type -> JettyNat.JettyConnectIncomingRequest
-	12, // 8: JettyNat.ControlService.GetConnections:input_type -> JettyNat.Null
-	12, // 9: JettyNat.ControlService.GetForwardServers:input_type -> JettyNat.Null
-	1,  // 10: JettyNat.ControlService.DoTunMode:input_type -> JettyNat.BaseRespown
-	13, // 11: JettyNat.ControlService.StartTunMode:input_type -> JettyNat.DateStreamRespown
-	14, // 12: JettyNat.ControlService.JettyPubConnect:input_type -> JettyNat.JettyPubConnectRequest
-	0,  // 13: JettyNat.ControlService.TunnelStream:input_type -> JettyNat.ControlMsg
-	17, // 14: JettyNat.ControlService.StartForward:input_type -> JettyNat.ForwardRequest
-	19, // 15: JettyNat.ControlService.ForwardStream:input_type -> JettyNat.ForwardStreamRequest
-	20, // 16: JettyNat.ControlService.ToRelayRequest:input_type -> JettyNat.RelayRequest
-	21, // 17: JettyNat.ControlService.RelayConnectIncoming:input_type -> JettyNat.RelayConnectIncomingRequest
-	22, // 18: JettyNat.ControlService.AutoRelayConnect:input_type -> JettyNat.AutoRelayConnectRequest
-	18, // 19: JettyNat.ControlService.StopForward:input_type -> JettyNat.ForwardRespown
-	0,  // 20: JettyNat.ControlService.SendCommand:output_type -> JettyNat.ControlMsg
-	1,  // 21: JettyNat.ControlService.Test:output_type -> JettyNat.BaseRespown
-	2,  // 22: JettyNat.ControlService.GetPeerInfo:output_type -> JettyNat.GetPeerInfoRespown
-	4,  // 23: JettyNat.ControlService.AuthChallenge:output_type -> JettyNat.AuthChallengeRespown
-	6,  // 24: JettyNat.ControlService.ToJettyConnect:output_type -> JettyNat.ToJettyConnectRespown
-	8,  // 25: JettyNat.ControlService.JettyConnectIncoming:output_type -> JettyNat.JettyConnectIncomingRespown
-	9,  // 26: JettyNat.ControlService.GetConnections:output_type -> JettyNat.GetConnectionsRespown
-	11, // 27: JettyNat.ControlService.GetForwardServers:output_type -> JettyNat.GetForwardServersRespown
-	1,  // 28: JettyNat.ControlService.DoTunMode:output_type -> JettyNat.BaseRespown
-	16, // 29: JettyNat.ControlService.StartTunMode:output_type -> JettyNat.StartTunModeRespown
-	15, // 30: JettyNat.ControlService.JettyPubConnect:output_type -> JettyNat.JettyPubConnectRespown
-	0,  // 31: JettyNat.ControlService.TunnelStream:output_type -> JettyNat.ControlMsg
-	18, // 32: JettyNat.ControlService.StartForward:output_type -> JettyNat.ForwardRespown
-	1,  // 33: JettyNat.ControlService.ForwardStream:output_type -> JettyNat.BaseRespown
-	1,  // 34: JettyNat.ControlService.ToRelayRequest:output_type -> JettyNat.BaseRespown
-	1,  // 35: JettyNat.ControlService.RelayConnectIncoming:output_type -> JettyNat.BaseRespown
-	23, // 36: JettyNat.ControlService.AutoRelayConnect:output_type -> JettyNat.AutoRelayConnectRespown
-	1,  // 37: JettyNat.ControlService.StopForward:output_type -> JettyNat.BaseRespown
-	20, // [20:38] is the sub-list for method output_type
-	2,  // [2:20] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	29, // 2: JettyNat.GetConnectionMapRequest.Map:type_name -> JettyNat.GetConnectionMapRequest.MapEntry
+	30, // 3: JettyNat.list.relay:type_name -> JettyNat.list.RelayEntry
+	26, // 4: JettyNat.list.relay_sessions:type_name -> JettyNat.RelaySession
+	31, // 5: JettyNat.relayMap.peer:type_name -> JettyNat.relayMap.PeerEntry
+	32, // 6: JettyNat.GetConnectionMapRespown.map:type_name -> JettyNat.GetConnectionMapRespown.MapEntry
+	25, // 7: JettyNat.GetConnectionMapRequest.MapEntry.value:type_name -> JettyNat.list
+	25, // 8: JettyNat.GetConnectionMapRespown.MapEntry.value:type_name -> JettyNat.list
+	0,  // 9: JettyNat.ControlService.SendCommand:input_type -> JettyNat.ControlMsg
+	1,  // 10: JettyNat.ControlService.Test:input_type -> JettyNat.BaseRespown
+	12, // 11: JettyNat.ControlService.GetPeerInfo:input_type -> JettyNat.Null
+	3,  // 12: JettyNat.ControlService.AuthChallenge:input_type -> JettyNat.AuthChallengeRequest
+	5,  // 13: JettyNat.ControlService.ToJettyConnect:input_type -> JettyNat.ToJettyConnectRequest
+	7,  // 14: JettyNat.ControlService.JettyConnectIncoming:input_type -> JettyNat.JettyConnectIncomingRequest
+	12, // 15: JettyNat.ControlService.GetConnections:input_type -> JettyNat.Null
+	12, // 16: JettyNat.ControlService.GetForwardServers:input_type -> JettyNat.Null
+	1,  // 17: JettyNat.ControlService.DoTunMode:input_type -> JettyNat.BaseRespown
+	13, // 18: JettyNat.ControlService.StartTunMode:input_type -> JettyNat.DateStreamRespown
+	14, // 19: JettyNat.ControlService.JettyPubConnect:input_type -> JettyNat.JettyPubConnectRequest
+	0,  // 20: JettyNat.ControlService.TunnelStream:input_type -> JettyNat.ControlMsg
+	17, // 21: JettyNat.ControlService.StartForward:input_type -> JettyNat.ForwardRequest
+	19, // 22: JettyNat.ControlService.ForwardStream:input_type -> JettyNat.ForwardStreamRequest
+	20, // 23: JettyNat.ControlService.ToRelayRequest:input_type -> JettyNat.RelayRequest
+	21, // 24: JettyNat.ControlService.RelayConnectIncoming:input_type -> JettyNat.RelayConnectIncomingRequest
+	22, // 25: JettyNat.ControlService.AutoRelayConnect:input_type -> JettyNat.AutoRelayConnectRequest
+	18, // 26: JettyNat.ControlService.StopForward:input_type -> JettyNat.ForwardRespown
+	24, // 27: JettyNat.ControlService.GetConnectionMap:input_type -> JettyNat.GetConnectionMapRequest
+	0,  // 28: JettyNat.ControlService.SendCommand:output_type -> JettyNat.ControlMsg
+	1,  // 29: JettyNat.ControlService.Test:output_type -> JettyNat.BaseRespown
+	2,  // 30: JettyNat.ControlService.GetPeerInfo:output_type -> JettyNat.GetPeerInfoRespown
+	4,  // 31: JettyNat.ControlService.AuthChallenge:output_type -> JettyNat.AuthChallengeRespown
+	6,  // 32: JettyNat.ControlService.ToJettyConnect:output_type -> JettyNat.ToJettyConnectRespown
+	8,  // 33: JettyNat.ControlService.JettyConnectIncoming:output_type -> JettyNat.JettyConnectIncomingRespown
+	9,  // 34: JettyNat.ControlService.GetConnections:output_type -> JettyNat.GetConnectionsRespown
+	11, // 35: JettyNat.ControlService.GetForwardServers:output_type -> JettyNat.GetForwardServersRespown
+	1,  // 36: JettyNat.ControlService.DoTunMode:output_type -> JettyNat.BaseRespown
+	16, // 37: JettyNat.ControlService.StartTunMode:output_type -> JettyNat.StartTunModeRespown
+	15, // 38: JettyNat.ControlService.JettyPubConnect:output_type -> JettyNat.JettyPubConnectRespown
+	0,  // 39: JettyNat.ControlService.TunnelStream:output_type -> JettyNat.ControlMsg
+	18, // 40: JettyNat.ControlService.StartForward:output_type -> JettyNat.ForwardRespown
+	1,  // 41: JettyNat.ControlService.ForwardStream:output_type -> JettyNat.BaseRespown
+	1,  // 42: JettyNat.ControlService.ToRelayRequest:output_type -> JettyNat.BaseRespown
+	1,  // 43: JettyNat.ControlService.RelayConnectIncoming:output_type -> JettyNat.BaseRespown
+	23, // 44: JettyNat.ControlService.AutoRelayConnect:output_type -> JettyNat.AutoRelayConnectRespown
+	1,  // 45: JettyNat.ControlService.StopForward:output_type -> JettyNat.BaseRespown
+	28, // 46: JettyNat.ControlService.GetConnectionMap:output_type -> JettyNat.GetConnectionMapRespown
+	28, // [28:47] is the sub-list for method output_type
+	9,  // [9:28] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_jetty_grpc_proto_init() }
@@ -1549,13 +1941,14 @@ func file_jetty_grpc_proto_init() {
 	if File_jetty_grpc_proto != nil {
 		return
 	}
+	file_jetty_grpc_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_jetty_grpc_proto_rawDesc), len(file_jetty_grpc_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

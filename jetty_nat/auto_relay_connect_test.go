@@ -14,6 +14,7 @@ import (
 func TestAutoRelayRequestRejectsIndirectOrMissingTarget(t *testing.T) {
 	m := pubKeyTestManager(t)
 	caller := pubKeyTestInfo("source", false, &pubKeyTestClient{})
+	m.jetty["source"] = caller
 	server := &jettyControlServer{info: caller}
 	for _, state := range []string{"missing", "Offline", "relayed"} {
 		t.Run(state, func(t *testing.T) {
@@ -76,7 +77,15 @@ func TestAutoRelayConnectPublicPath(t *testing.T) {
 			if i == 0 {
 				return nil, errors.New("failed relay")
 			}
-			m.jetty[target] = pubKeyTestInfo(target, false, &pubKeyTestClient{})
+			peer := pubKeyTestInfo(target, true, &pubKeyTestClient{})
+			peer.relayPubKey = key
+			m.SetInfo(target, peer)
+			forward, ok := m.jetty[key].GetForwardByID(r.GetForwardId())
+			if !ok || forward.relayIngress == nil {
+				t.Fatal("relay attempt did not install an ingress record")
+			}
+			// Simulate registration of the exact QUIC session for this attempt.
+			forward.relayIngress.ready <- peer
 			return &jetty_grpc.BaseRespown{Success: true}, nil
 		}
 		m.jetty[key] = &Info{PublicKey: key, Status: "Online", grpcClient: client, ctx: m.Ctx, Forwards: make(map[string]*Forward)}
@@ -84,7 +93,7 @@ func TestAutoRelayConnectPublicPath(t *testing.T) {
 	if err := m.AutoRelayConnect(target); err != nil {
 		t.Fatal(err)
 	}
-	if len(attempts) != 2 || !m.jetty[target].IsRelay() {
+	if len(attempts) != 2 || !m.jetty[target].IsRelay() || m.jetty[target].relayPubKey != attempts[1] {
 		t.Fatalf("attempts = %v, target not relayed", attempts)
 	}
 	failed := m.jetty[attempts[0]]

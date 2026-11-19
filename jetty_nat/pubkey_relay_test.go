@@ -154,23 +154,3 @@ func TestToPubKeyConnectDoesNotReconnectOfflineRelayTarget(t *testing.T) {
 		t.Fatal("offline relay target bypassed direct discovery")
 	}
 }
-
-func TestRelayConnectMarksInitiatorTarget(t *testing.T) {
-	m := pubKeyTestManager(t)
-	client := &pubKeyTestClient{}
-	relay := pubKeyTestInfo("relay", false, client)
-	relay.ctx = context.Background()
-	relay.Forwards = make(map[string]*Forward)
-	target := pubKeyTestInfo("target", false, &pubKeyTestClient{})
-	m.jetty["relay"] = relay
-	m.jetty["target"] = target
-	if err := m.RelayConnect("target", "relay"); err != nil {
-		t.Fatal(err)
-	}
-	if !target.IsRelay() {
-		t.Fatal("initiator target was not marked relayed")
-	}
-	if relay.IsRelay() {
-		t.Fatal("direct connection to relay server was incorrectly marked relayed")
-	}
-}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"core/auth"
+	"core/jetty_grpc"
 )
 
 type relayNodeAddress struct {
@@ -88,7 +89,7 @@ func TestAutoRelayConnectThreeNodes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, mode := range []string{"relay", "unified"} {
+		for _, mode := range []string{"relay", "manual", "unified"} {
 			t.Run(mode, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 				defer cancel()
@@ -180,7 +181,10 @@ func TestAutoRelayConnectThreeNodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	connect := m.AutoRelayConnect
-	if os.Getenv("GULLIX_CONNECT_TEST_MODE") == "unified" {
+	mode := os.Getenv("GULLIX_CONNECT_TEST_MODE")
+	if mode == "manual" {
+		connect = func(key string) error { return m.RelayConnect(key, relay.address.Key) }
+	} else if mode == "unified" {
 		connect = func(key string) error { return m.Connect(ctx, key) }
 	}
 	if err := connect(target.address.Key); err != nil {
@@ -190,7 +194,7 @@ func TestAutoRelayConnectThreeNodes(t *testing.T) {
 	if !ok || peer.GetStatus() != "Online" {
 		t.Fatal("target is not online")
 	}
-	if os.Getenv("GULLIX_CONNECT_TEST_MODE") != "unified" && !peer.IsRelay() {
+	if mode != "unified" && !peer.IsRelay() {
 		t.Fatal("target did not use a relay")
 	}
 	if err := m.Connect(ctx, target.address.Key); err != nil {
@@ -201,4 +205,56 @@ func TestAutoRelayConnectThreeNodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("three real nodes: target online, relayed=%v, application RTT %s", peer.IsRelay(), rtt)
+	if mode == "unified" {
+		return
+	}
+	carrier, ok := m.GetInfoByPubKey(relay.address.Key)
+	if !ok || carrier.IsRelay() {
+		t.Fatal("relay carrier is not direct")
+	}
+	noHops := uint32(0)
+	query := func(peer *Info, node string) *jetty_grpc.List {
+		t.Helper()
+		response, err := peer.grpcClient.GetConnectionMap(ctx, &jetty_grpc.GetConnectionMapRequest{RemainingHops: &noHops})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := response.GetMap()[node]
+		if row == nil {
+			t.Fatalf("missing topology row: %v", response)
+		}
+		return row
+	}
+	sourceKey := m.Config.Key.PublicKey
+	local, _ := m.connectionMapSnapshot()
+	targetRow := query(peer, target.address.Key)
+	if local.GetRelay()[target.address.Key] != relay.address.Key || targetRow.GetRelay()[sourceKey] != relay.address.Key || targetRow.GetRelay()[relay.address.Key] != "" {
+		t.Fatalf("unexpected relay path: local=%v target=%v", local, targetRow)
+	}
+	sessions := query(carrier, relay.address.Key).GetRelaySessions()
+	if len(sessions) != 1 || sessions[0].GetSourcePubKey() != sourceKey || sessions[0].GetTargetPubKey() != target.address.Key {
+		t.Fatalf("unexpected transit session: %v", sessions)
+	}
+	oneHop, twoNodes := uint32(1), uint32(2)
+	graph, err := carrier.grpcClient.GetConnectionMap(ctx, &jetty_grpc.GetConnectionMapRequest{RemainingHops: &oneHop, NodeBudget: &twoNodes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := graph.GetMap(); graph.GetPartial() || len(rows) != 2 || rows[relay.address.Key] == nil || rows[target.address.Key].GetRelay()[sourceKey] != relay.address.Key {
+		t.Fatalf("unexpected multi-node topology: %v", graph)
+	}
+	if err := carrier.StopForwardByID(sessions[0].GetSourceForwardId()); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		local, _ = m.connectionMapSnapshot()
+		if peer.quic.Conn.Context().Err() != nil && local.GetRelay()[target.address.Key] == "" && len(query(carrier, relay.address.Key).GetRelaySessions()) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("stopped relay is still in the connection map")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }

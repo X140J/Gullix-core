@@ -41,13 +41,14 @@ const (
 )
 
 type Forward struct {
-	UUID   string
-	Target *Info
-	Name   string
-	Master bool
-	Info   ForwardInfo
-	cancel context.CancelFunc
-	ctx    context.Context
+	UUID         string
+	Target       *Info
+	Name         string
+	Master       bool
+	Info         ForwardInfo
+	cancel       context.CancelFunc
+	ctx          context.Context
+	relayIngress *relayIngress
 }
 
 // forwardLog 标明地址所在节点：RAddr 是监听端入口，LAddr 是目标端服务。
@@ -109,7 +110,7 @@ func (info *Info) startForward(ctx context.Context, data *Forward) (string, erro
 	// 在对端开始接收流量前发布不可变的临时记录。最终地址通过新记录发布，
 	// 避免更新地址时与已进入的反向 ForwardStream 竞争。
 	pending := &Forward{UUID: data.UUID, Target: info, Name: data.Name, Master: data.Master,
-		Info: data.Info, ctx: data.ctx, cancel: data.cancel}
+		Info: data.Info, ctx: data.ctx, cancel: data.cancel, relayIngress: data.relayIngress}
 	info.setForward(pending.UUID, pending)
 	defer pending.StopRegistration()
 	setupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -212,7 +213,17 @@ func (f *Forward) runCustomer(ctx context.Context, stream *quic.Stream) error {
 			stream.CancelWrite(0)
 			return err
 		}
-		go f.runUDPCustomer(stream, rc.(*net.UDPConn))
+		udp := rc.(*net.UDPConn)
+		if f.relayIngress == nil {
+			go f.runUDPCustomer(stream, udp)
+		} else {
+			// Associate the exact source endpoint before any QUIC packet reaches the listener.
+			unregister := f.relayIngress.register(udp.LocalAddr(), f)
+			go func() {
+				defer unregister()
+				f.runUDPCustomer(stream, udp)
+			}()
+		}
 	} else {
 		logger.Sugar.Errorf("%s | 流ID=%d", f.forwardLog("不支持的转发协议"), stream.StreamID())
 		stream.CancelRead(0)

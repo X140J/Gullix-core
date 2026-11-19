@@ -156,49 +156,22 @@ func (m *NatInfoManager) connectAutoRelay(ctx context.Context, target string, re
 	if !directOnlinePeer(relay) {
 		return errors.New("中继已离线或不再是直连")
 	}
-	forward := &Forward{Name: "relay-" + target, Info: ForwardInfo{
-		LAddr: "127.0.0.1:" + m.Config.Common.ListenPort, RAddr: "127.0.0.1:0", Proto: "udp",
-	}}
-	uid, err := relay.startForward(ctx, forward)
-	if err != nil {
-		return err
-	}
-	response, err := relay.grpcClient.ToRelayRequest(ctx, &jetty_grpc.RelayRequest{
-		ForwardId: uid, ToPubKey: target, FromPubKey: m.Config.Key.PublicKey, RequireDirect: true,
-	})
-	if err == nil && (response == nil || !response.Success) {
-		err = errors.New("中继未确认连接")
-	}
-	if err != nil {
-		relay.stopRemoteForward(uid)
-		return err
-	}
-	// 对端注册成功和本机注册成功可能存在很短的时间差。
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		if connected, ok := m.GetInfoByPubKey(target); ok && connected != nil && connected.GetStatus() == "Online" {
-			connected.SetRelay(true)
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			relay.stopRemoteForward(uid)
-			return ctx.Err()
-		case <-ticker.C:
-		}
-	}
+	return m.connectThroughRelay(ctx, target, relay, true)
 }
 
 // 只在拨号和注册期间绑定请求取消，成功的连接保持节点自身的生命周期。
 func (m *NatInfoManager) connectRelayIncoming(ctx context.Context, addr net.Addr) (*Info, error) {
+	return m.dialAndRegister(ctx, addr, nil)
+}
+
+func (m *NatInfoManager) dialAndRegister(ctx context.Context, addr net.Addr, path *relayPath) (*Info, error) {
 	conn, err := m.QUICTransport.Dial(ctx, addr, m.Config.TlsConfig, m.Config.QuicConfig)
 	if err != nil {
 		return nil, err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.CloseWithError(0, "relay connection canceled") })
 	defer stop()
-	info, err := m.Register(conn, 1, nil)
+	info, err := m.register(conn, 1, nil, path)
 	if err != nil {
 		return nil, err
 	}

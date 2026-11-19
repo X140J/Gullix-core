@@ -94,6 +94,10 @@ type NatInfoManager struct {
 
 	mu    sync.Mutex
 	tunMu sync.Mutex
+
+	relayMu       sync.Mutex
+	relayIngress  map[string]*relayPath
+	relaySessions map[*Forward]relaySession
 }
 
 func (m *NatInfoManager) GetByName(name string) (*Info, bool) {
@@ -285,6 +289,10 @@ func (m *NatInfoManager) CloseByName(name string) {
 }
 
 func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info *Info, err error) {
+	return m.register(conn, mod, master, nil)
+}
+
+func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *relayPath) (info *Info, err error) {
 	defer func() {
 		if err != nil {
 			logger.Sugar.Error("已拒绝连接: ", err)
@@ -307,8 +315,18 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 	}()
 
 	ctx, cancel := context.WithCancel(m.Ctx)
+	defer func() {
+		if err != nil {
+			cancel()
+		}
+	}()
 	remoteAddr := conn.RemoteAddr()
 	remoteID := remoteAddr.String()
+	if path == nil && mod == 0 {
+		m.relayMu.Lock()
+		path = m.relayIngress[relayAddressKey(remoteAddr)]
+		m.relayMu.Unlock()
+	}
 
 	info = &Info{
 		Name:        remoteID,
@@ -356,9 +374,33 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 		return info, err
 	}
 
+	if path != nil {
+		if path.peer != "" && path.peer != info.PublicKey {
+			return info, fmt.Errorf("中继对端身份不匹配")
+		}
+		if err := path.forward.context().Err(); err != nil {
+			return info, err
+		}
+		info.mu.Lock()
+		info.isRelay, info.relayPubKey = true, path.via
+		info.mu.Unlock()
+		stop := context.AfterFunc(path.forward.context(), func() { _ = conn.CloseWithError(0, "relay closed") })
+		context.AfterFunc(conn.Context(), func() {
+			if stop() {
+				path.forward.Stop()
+				_ = path.forward.Target.requestStopForward(path.forward.UUID)
+			}
+		})
+	}
 	info.SetStatus("Online")
 
 	m.SetInfo(info.PublicKey, info)
+	if path != nil && path.ready != nil {
+		select {
+		case path.ready <- info:
+		default:
+		}
+	}
 
 	logger.Sugar.Infof("Connect 已接收连接: %s", info.Name)
 	go info.watchConn(conn)

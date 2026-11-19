@@ -37,6 +37,7 @@ const (
 	ControlService_RelayConnectIncoming_FullMethodName = "/JettyNat.ControlService/RelayConnectIncoming"
 	ControlService_AutoRelayConnect_FullMethodName     = "/JettyNat.ControlService/AutoRelayConnect"
 	ControlService_StopForward_FullMethodName          = "/JettyNat.ControlService/StopForward"
+	ControlService_GetConnectionMap_FullMethodName     = "/JettyNat.ControlService/GetConnectionMap"
 )
 
 // ControlServiceClient is the client API for ControlService service.
@@ -61,6 +62,7 @@ type ControlServiceClient interface {
 	RelayConnectIncoming(ctx context.Context, in *RelayConnectIncomingRequest, opts ...grpc.CallOption) (*BaseRespown, error)
 	AutoRelayConnect(ctx context.Context, in *AutoRelayConnectRequest, opts ...grpc.CallOption) (*AutoRelayConnectRespown, error)
 	StopForward(ctx context.Context, in *ForwardRespown, opts ...grpc.CallOption) (*BaseRespown, error)
+	GetConnectionMap(ctx context.Context, in *GetConnectionMapRequest, opts ...grpc.CallOption) (*GetConnectionMapRespown, error)
 }
 
 type controlServiceClient struct {
@@ -254,6 +256,16 @@ func (c *controlServiceClient) StopForward(ctx context.Context, in *ForwardRespo
 	return out, nil
 }
 
+func (c *controlServiceClient) GetConnectionMap(ctx context.Context, in *GetConnectionMapRequest, opts ...grpc.CallOption) (*GetConnectionMapRespown, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetConnectionMapRespown)
+	err := c.cc.Invoke(ctx, ControlService_GetConnectionMap_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ControlServiceServer is the server API for ControlService service.
 // All implementations must embed UnimplementedControlServiceServer
 // for forward compatibility.
@@ -276,6 +288,7 @@ type ControlServiceServer interface {
 	RelayConnectIncoming(context.Context, *RelayConnectIncomingRequest) (*BaseRespown, error)
 	AutoRelayConnect(context.Context, *AutoRelayConnectRequest) (*AutoRelayConnectRespown, error)
 	StopForward(context.Context, *ForwardRespown) (*BaseRespown, error)
+	GetConnectionMap(context.Context, *GetConnectionMapRequest) (*GetConnectionMapRespown, error)
 	mustEmbedUnimplementedControlServiceServer()
 }
 
@@ -339,6 +352,9 @@ func (UnimplementedControlServiceServer) AutoRelayConnect(context.Context, *Auto
 }
 func (UnimplementedControlServiceServer) StopForward(context.Context, *ForwardRespown) (*BaseRespown, error) {
 	return nil, status.Error(codes.Unimplemented, "method StopForward not implemented")
+}
+func (UnimplementedControlServiceServer) GetConnectionMap(context.Context, *GetConnectionMapRequest) (*GetConnectionMapRespown, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetConnectionMap not implemented")
 }
 func (UnimplementedControlServiceServer) mustEmbedUnimplementedControlServiceServer() {}
 func (UnimplementedControlServiceServer) testEmbeddedByValue()                        {}
@@ -674,6 +690,24 @@ func _ControlService_StopForward_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControlService_GetConnectionMap_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetConnectionMapRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).GetConnectionMap(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_GetConnectionMap_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).GetConnectionMap(ctx, req.(*GetConnectionMapRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ControlService_ServiceDesc is the grpc.ServiceDesc for ControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -748,6 +782,10 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StopForward",
 			Handler:    _ControlService_StopForward_Handler,
+		},
+		{
+			MethodName: "GetConnectionMap",
+			Handler:    _ControlService_GetConnectionMap_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

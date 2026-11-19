@@ -138,30 +138,9 @@ func (m *NatInfoManager) RelayConnect(toPubkey string, relayPubkey string) error
 			return errors.New("查找中继出错")
 		}
 	}
-	uid, err := relayInfo.StartForward(&Forward{
-		Name: fmt.Sprintf("relay-%s", toPubkey),
-		Info: ForwardInfo{
-			LAddr: fmt.Sprintf("127.0.0.1:%s", m.Config.Common.ListenPort),
-			RAddr: "127.0.0.1:0",
-			Proto: "udp",
-		},
-	})
-	if err != nil {
-		return errors.New(fmt.Sprintf("开启中继转发失败: %s", err))
-	}
-
-	_, err = relayInfo.grpcClient.ToRelayRequest(m.Ctx, &jetty_grpc.RelayRequest{
-		ForwardId:  uid,
-		ToPubKey:   toPubkey,
-		FromPubKey: m.Config.Key.PublicKey,
-	})
-	if err == nil {
-		if target, ok := m.GetInfoByPubKey(toPubkey); ok && target != nil {
-			target.SetRelay(true)
-		}
-	}
-
-	return err
+	ctx, cancel := context.WithTimeout(m.Ctx, relayConnectTimeout)
+	defer cancel()
+	return m.connectThroughRelay(ctx, toPubkey, relayInfo, false)
 }
 
 func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {

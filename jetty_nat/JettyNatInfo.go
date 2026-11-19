@@ -40,7 +40,8 @@ type Info struct {
 	Name      string
 	PublicKey string
 
-	isRelay bool
+	isRelay     bool
+	relayPubKey string
 
 	master *Info
 
@@ -147,6 +148,9 @@ func (info *Info) SetRelay(relay bool) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 	info.isRelay = relay
+	if !relay {
+		info.relayPubKey = ""
+	}
 }
 
 func (info *Info) GetName() string {

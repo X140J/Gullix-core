@@ -25,8 +25,10 @@ func TestRelayForwardLegsStopTogether(t *testing.T) {
 			relayTarget, target := forwardTestLink(t)
 			relayTarget.PublicKey = "target"
 			relayTarget.Status = "Online"
+			relaySource.PublicKey = "source"
 			relaySource.Status = "Online"
 			relayTarget.grpcClient = &relayIncomingAck{relayTarget.grpcClient}
+			m.jetty["source"] = relaySource
 			m.jetty["target"] = relayTarget
 			f := &Forward{Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: "127.0.0.1:0"}}
 			id, err := source.StartForward(f)
@@ -40,6 +42,11 @@ func TestRelayForwardLegsStopTogether(t *testing.T) {
 			}
 			second := target.snapshotForwards()[0]
 			defer second.Stop()
+			row, _ := m.connectionMapSnapshot()
+			sessions := row.GetRelaySessions()
+			if len(sessions) != 1 || sessions[0].GetSourcePubKey() != "source" || sessions[0].GetTargetPubKey() != "target" || sessions[0].GetSourceForwardId() != id || sessions[0].GetTargetForwardId() != second.UUID {
+				t.Fatalf("unexpected relay sessions: %v", sessions)
+			}
 			if side == "source" {
 				err = source.StopForwardByID(id)
 			} else {
@@ -54,7 +61,7 @@ func TestRelayForwardLegsStopTogether(t *testing.T) {
 				for _, peer := range []*Info{source, relaySource, relayTarget, target} {
 					active += len(peer.snapshotForwards())
 				}
-				if active == 0 {
+				if active == 0 && len(m.activeRelaySessions()) == 0 {
 					break
 				}
 				if time.Now().After(deadline) {

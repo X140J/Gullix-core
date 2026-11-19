@@ -119,6 +119,7 @@ message RelayRequest {
 
 message RelayConnectIncomingRequest {
   string ForwardId = 1;
+  string SourcePubKey = 2;
 }
 
 message AutoRelayConnectRequest {
@@ -128,6 +129,39 @@ message AutoRelayConnectRequest {
 message AutoRelayConnectRespown {
   string ToPubKey = 2;
   int64 TargetRttNs = 3; // 中继到目标的一次实时 RTT，0 也是有效样本
+}
+
+message GetConnectionMapRequest {
+  bytes UUID = 1;
+  map<string,list> Map = 2;
+  string FormPubkey = 3;
+  string Time = 4;
+  optional uint32 remaining_hops = 5;
+  optional uint32 node_budget = 6;
+  repeated string visited = 7;
+}
+
+message list {
+  repeated string list = 1;
+  map<string,string> relay = 2;
+  repeated string relayed_peers = 3;
+  repeated RelaySession relay_sessions = 4;
+}
+
+message RelaySession {
+  string source_pub_key = 1;
+  string target_pub_key = 2;
+  string source_forward_id = 3;
+  string target_forward_id = 4;
+}
+
+message relayMap {
+  map<string,string> peer = 1;
+}
+
+message GetConnectionMapRespown {
+  map<string,list> map = 1;
+  bool partial = 2;
 }
 
 service ControlService {
@@ -149,4 +183,5 @@ service ControlService {
   rpc RelayConnectIncoming(RelayConnectIncomingRequest) returns (BaseRespown);
   rpc AutoRelayConnect(AutoRelayConnectRequest) returns (AutoRelayConnectRespown);
   rpc StopForward(ForwardRespown) returns (BaseRespown);
+  rpc GetConnectionMap(GetConnectionMapRequest) returns (GetConnectionMapRespown);
 }
