@@ -71,6 +71,11 @@ func (j *jettyControlServer) GetConnectionMap(ctx context.Context, req *jetty_gr
 	return m.getConnectionMap(ctx, req, j.info.GetPubKey())
 }
 
+// GetConnectionMap queries the topology from this node without a remote caller.
+func (m *NatInfoManager) GetConnectionMap(ctx context.Context) (*jetty_grpc.GetConnectionMapRespown, error) {
+	return m.getConnectionMap(ctx, nil, "")
+}
+
 func (m *NatInfoManager) getConnectionMap(ctx context.Context, req *jetty_grpc.GetConnectionMapRequest, caller string) (*jetty_grpc.GetConnectionMapRespown, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, status.FromContextError(err).Err()

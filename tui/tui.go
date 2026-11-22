@@ -225,6 +225,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 
 	var listPanel *tui.Panel
 	var statusPanel *tui.Panel
+	var topology *topologyView
 	var stopRefreshUpdater = func() {}
 	var stopStatusUpdater = func() {}
 	var sub *subscriber
@@ -242,6 +243,9 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 				cancel()
 			}
 			stopStatusUpdater()
+			if topology != nil {
+				topology.shutdown()
+			}
 			stopRefreshUpdater()
 			if sub != nil {
 				sub.Stop()
@@ -279,6 +283,18 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 
 		},
 		Commands: []*tui.Command{
+			{
+				Name:        "map",
+				Description: "Open or refresh the network topology",
+				Handler:     func(_ string) { topology.open() },
+			},
+			{
+				Name:        "connections",
+				Description: "Return to the connection list",
+				Handler: func(_ string) {
+					topology.showConnections(connection.snapshot, true)
+				},
+			},
 			{
 				Name:        "connect",
 				Description: "Connect by address or public key: /connect <host:port|public-key> (automatic relay fallback)",
@@ -468,6 +484,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 		MinWidth:   22,
 		Scrollable: true,
 	})
+	topology = newTopologyView(commandCtx, client, listPanel, gate)
 	statusPanel = t.CreatePanel(tui.PanelConfig{
 		Name:       "status",
 		Title:      "Status",
@@ -479,25 +496,23 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	refreshPanel = func() {
 		refreshMu.Lock()
 		defer refreshMu.Unlock()
-		if p := listPanel; p != nil {
-			refreshCtx, refreshCancel := context.WithTimeout(grpcCtx, 5*time.Second)
-			defer refreshCancel()
-			peers, err := client.GetAllConnections(refreshCtx, nil)
-			if err != nil {
+		refreshCtx, refreshCancel := context.WithTimeout(commandCtx, 5*time.Second)
+		defer refreshCancel()
+		peers, err := client.GetAllConnections(refreshCtx, nil)
+		if err != nil {
+			if commandCtx.Err() == nil {
 				logger.Sugar.Warnf("GetAllConnections ERROR:%s", err)
 				uiMessage(tui.RoleSystem, fmt.Sprintf("Failed to refresh connections: %s", err))
-				return
 			}
-			if peers == nil {
-				logger.Sugar.Warn("GetAllConnections returned nil response")
-				uiMessage(tui.RoleSystem, "Failed to refresh connections: core returned an empty response")
-				return
-			}
-			connection.refreshConnection(peers.List)
-			gate.do(uiCtx, func() {
-				p.SetContent(formatConnectionList(connection.snapshot()))
-			})
+			return
 		}
+		if peers == nil {
+			logger.Sugar.Warn("GetAllConnections returned nil response")
+			uiMessage(tui.RoleSystem, "Failed to refresh connections: core returned an empty response")
+			return
+		}
+		connection.refreshConnection(peers.List)
+		topology.showConnections(connection.snapshot, false)
 	}
 	refeshStatusPanel = func(s string) {
 		p := t.Panel("status")
@@ -514,7 +529,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	defer shutdown()
 	t.AddLeft(listPanel)
 	t.AddRight(statusPanel)
-	uiMessage(tui.RoleSystem, "Type / for commands · ↑↓ navigate · Tab complete · Enter run · Ctrl+C quit")
+	uiMessage(tui.RoleSystem, "Type / for commands · /map opens topology · Ctrl+C quits")
 	refreshConnections := refreshPanel
 	refreshPanel, stopRefreshUpdater = newRefreshUpdater(ctx, refreshConnections)
 	refreshPanel()

@@ -74,7 +74,7 @@ type LighthouseConfig struct {
 	Addr        string `ini:"Addr"`
 }
 
-// Empty Server uses DefaultSTUNServer. Disabled opts out of public probes.
+// NetworkConfig Empty Server uses DefaultSTUNServer. Disabled opts out of public probes.
 type NetworkConfig struct {
 	Disabled bool   `ini:"Disabled"`
 	Server   string `ini:"Server"`

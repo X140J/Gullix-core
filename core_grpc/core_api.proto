@@ -2,6 +2,7 @@ syntax = "proto3";
 package JettyNat;
 
 option go_package = "./core_grpc/core_grpc;core_grpc";
+import "jetty_grpc/jetty_grpc.proto";
 
 message InfoDTO {
   string Name = 1;
@@ -92,6 +93,10 @@ message GetInfoByNameRequest {
   string Name = 1;
 }
 
+message GetInfoByPubKeyRequest {
+  string PubKey = 1;
+}
+
 message GetInfoByNameResponse {
   bool Success = 1;
   InfoDTO data = 2;
@@ -165,6 +170,12 @@ message GetViewInfoResponse {
   NetworkDiagnosticDTO NetworkDiagnostic = 4;
 }
 
+message CoreConnectionMapResponse {
+  string local_pub_key = 1;
+  GetConnectionMapRespown topology = 2;
+  map<string, string> peer_names = 3;
+}
+
 message NetworkDiagnosticDTO {
   string State = 1;
   bool Reachable = 2;
@@ -195,9 +206,16 @@ message AutoRelayRequest {
   string ToPubKey = 1;
 }
 
+message NetStatusRespown {
+  uint64 BytesSent = 1;
+  uint64 BytesReceived = 2;
+  double lossRate = 3;
+}
+
 service CoreEngine {
   // 状态查询类
   rpc GetViewInfo (NullRequest) returns (GetViewInfoResponse);
+  rpc GetConnectionMap (NullRequest) returns (CoreConnectionMapResponse);
   rpc GetAllConnections (GetAllConnectionsRequest) returns (GetAllConnectionsResponse);
   rpc GetOnForwardServers (GetOnForwardServersRequest) returns (GetOnForwardServersResponse);
   rpc GetCoreConfig (GetCoreConfigRequest) returns (GetCoreConfigResponse);
@@ -205,6 +223,8 @@ service CoreEngine {
   rpc GetInfoConnections (GetInfoByNameRequest) returns (GetInfoConnectionsResponse);
   rpc GetInfoForwards (GetInfoByNameRequest) returns (GetInfoForwardsResponse);
   rpc GetInfoOnForwards (GetInfoByNameRequest) returns (GetInfoOnForwardsResponse);
+  // 获取节点的总传输字节和丢包率
+  rpc GetInfoNetStatus (GetInfoByPubKeyRequest) returns (NetStatusRespown);
 
   // 配置更新类
   rpc SetNewForward (SetNewForwardRequest) returns (BaseResponse);

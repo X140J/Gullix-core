@@ -58,7 +58,7 @@ type Info struct {
 	Forwards        map[string]*Forward
 	forwardSetupMu  sync.Mutex
 	forwardWorkers  sync.WaitGroup
-	stoppedForwards map[string]time.Time // guarded by forwardSetupMu
+	stoppedForwards map[string]time.Time
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -259,9 +259,9 @@ func (info *Info) watchConn(conn *quic.Conn) {
 				}()
 
 				select {
-				case t := <-reqc:
+				case <-reqc:
 					info.SetStatus("Online")
-					info.SetDelay(t)
+					info.SetDelay(info.GetConnectionStats().SmoothedRTT)
 					info.SetActiveTimeSinceConnect()
 				case <-errc:
 					info.SetStatus("Offline")
@@ -293,6 +293,26 @@ func (info *Info) watchConn(conn *quic.Conn) {
 	}
 
 	logger.Sugar.Infof("与 %s 断开连接", info.Name)
+}
+
+func (info *Info) GetConnectionStats() quic.ConnectionStats {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	status := info.quic.Conn.ConnectionStats()
+	return status
+}
+
+// GetTotalTraffic 获取总共的传输字节数，上传|接收|丢包率
+func (info *Info) GetTotalTraffic() (uint64, uint64, float64) {
+	status := info.GetConnectionStats()
+
+	var lossRate float64
+	totalSent := status.PacketsSent + status.PacketsLost
+	if totalSent > 0 {
+		lossRate = float64(status.PacketsLost) / float64(totalSent)
+	}
+
+	return status.BytesSent, status.BytesReceived, lossRate
 }
 
 func (info *Info) SetStatus(s string) {

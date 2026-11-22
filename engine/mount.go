@@ -19,6 +19,29 @@ type CoreGrpcServer struct {
 	core_grpc.UnimplementedCoreEngineServer
 }
 
+func (s *CoreGrpcServer) GetConnectionMap(ctx context.Context, _ *core_grpc.NullRequest) (*core_grpc.CoreConnectionMapResponse, error) {
+	if s.coreMgr == nil {
+		return nil, status.Error(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
+	}
+	cfg := s.coreMgr.GetConfig()
+	if cfg == nil {
+		return nil, status.Error(codes.Unavailable, "节点配置尚未就绪，请稍候...")
+	}
+	topology, err := s.coreMgr.GetConnectionMap(ctx)
+	if err != nil {
+		return nil, err
+	}
+	localKey := cfg.Key.PublicKey
+	names := make(map[string]string)
+	for _, peer := range s.coreMgr.GetAllConnections() {
+		if peer != nil {
+			names[peer.GetPubKey()] = peer.GetName()
+		}
+	}
+	names[localKey] = cfg.Common.Name
+	return &core_grpc.CoreConnectionMapResponse{LocalPubKey: localKey, Topology: topology, PeerNames: names}, nil
+}
+
 func (s *CoreGrpcServer) GetAllConnections(context.Context, *core_grpc.GetAllConnectionsRequest) (*core_grpc.GetAllConnectionsResponse, error) {
 	if s.coreMgr == nil {
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
@@ -108,6 +131,21 @@ func (s *CoreGrpcServer) GetInfoOnForwards(c context.Context, r *core_grpc.GetIn
 	list := info.GetOnForwardServer()
 
 	return &core_grpc.GetInfoOnForwardsResponse{Success: true, List: list}, nil
+}
+
+func (s *CoreGrpcServer) GetInfoNetStatus(c context.Context, r *core_grpc.GetInfoByPubKeyRequest) (*core_grpc.NetStatusRespown, error) {
+	info, ok := s.coreMgr.GetInfoByPubKey(r.PubKey)
+	if !ok {
+		return nil, errors.New("未找到用户")
+	}
+
+	up, down, lost := info.GetTotalTraffic()
+
+	return &core_grpc.NetStatusRespown{
+		BytesSent:     up,
+		BytesReceived: down,
+		LossRate:      lost,
+	}, nil
 }
 
 func (s *CoreGrpcServer) SetNewForward(c context.Context, r *core_grpc.SetNewForwardRequest) (*core_grpc.BaseResponse, error) {
