@@ -115,6 +115,7 @@ func (info *Info) ToDTO() *core_grpc.InfoDTO {
 	// 3. 返回纯净的结构体
 	return &core_grpc.InfoDTO{
 		Name:        info.Name,
+		PubKey:      info.PublicKey,
 		Status:      info.Status,
 		MasterName:  masterName,
 		Addr:        addrStr,
@@ -190,7 +191,7 @@ func (info *Info) acceptInfo(ch chan error) (err error) {
 		info.PublicKey = req.PublicKey
 		info.mu.Unlock()
 	}
-	M, ok := NatInfoMgr.GetByName(req.MasterName)
+	M, ok := NatInfoMgr.GetInfoByName(req.MasterName)
 	if ok {
 		info.mu.Lock()
 		info.master = M
@@ -441,7 +442,7 @@ func (info *Info) Reconnect() error {
 // StartTunMode 和用户开启一个网段的组网
 func (info *Info) StartTunMode() error {
 	ctx := info.ctx
-
+	logger.Sugar.Infof("尝试与 %s 开启组网", info.Name)
 	resp, err := info.grpcClient.DoTunMode(ctx,
 		&jetty_grpc.BaseRespown{Success: NatInfoMgr.Config.Tun.On})
 	if err != nil {

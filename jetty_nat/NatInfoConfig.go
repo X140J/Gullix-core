@@ -20,6 +20,7 @@ package JettyNat
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"time"
 
@@ -48,7 +49,7 @@ func (m *NatInfoManager) init() error {
 	if err != nil {
 		return err
 	}
-	pc, err := m.GetUDPConn(UDPAddr)
+	pc, err := getUDPConn(UDPAddr, m.Ctx)
 	if err != nil {
 		return err
 	}
@@ -110,38 +111,36 @@ func (m *NatInfoManager) AutoConnectTargets() {
 	autoConnectTargets(m.Ctx, LoadAutoConnKeys(autoConnPath), m.DirectConnect, m.ToPubKeyConnect)
 }
 
-// GetUDPConn 开启一个UDPConn
-func (m *NatInfoManager) GetUDPConn(addr *net.UDPAddr) (*net.UDPConn, error) {
+// getUDPConn 开启一个UDPConn
+func getUDPConn(addr *net.UDPAddr, Ctx context.Context) (*net.UDPConn, error) {
 	pc, err := net.ListenUDP("udp", addr)
 	if err != nil {
 		return nil, err
 	}
 	go func() {
 		select {
-		case <-m.Ctx.Done():
+		case <-Ctx.Done():
 			pc.Close()
 		}
 	}()
 	return pc, nil
 }
 
-// FlushConfig 刷新内存中的config
-func (m *NatInfoManager) FlushConfig() error {
-	appCfg, err := LoadConfig(ConfigPath)
-	if err != nil {
-		logger.Sugar.Error("加载配置文件失败:", err)
-		return err
-	}
-	m.mu.Lock()
-	m.Config = appCfg
-	m.mu.Unlock()
-
-	ConfigReLoadCh.Publish(appCfg)
-	return nil
-}
-
 func (m *NatInfoManager) GetConfig() *AppConfig {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.Config
+}
+
+func (m *NatInfoManager) AddWhitelistPubKey(pubkey, node string) error {
+	m.mu.Lock()
+	whitelistCopy := m.Config.Whitelist
+	m.mu.Unlock()
+
+	if whitelistCopy == nil {
+		return fmt.Errorf("白名单未初始化")
+	}
+	whitelistCopy[pubkey] = node
+
+	return SaveWhitelist(WhiteListPath, whitelistCopy)
 }

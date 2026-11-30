@@ -60,5 +60,3 @@ func GeneratePassKey() (string, error) {
 	}
 	return hex.EncodeToString(buf), nil
 }
-
-// todo:区块链

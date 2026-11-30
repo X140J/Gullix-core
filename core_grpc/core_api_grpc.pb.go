@@ -25,6 +25,7 @@ const (
 	CoreEngine_GetOnForwardServers_FullMethodName   = "/JettyNat.CoreEngine/GetOnForwardServers"
 	CoreEngine_GetCoreConfig_FullMethodName         = "/JettyNat.CoreEngine/GetCoreConfig"
 	CoreEngine_GetInfoByName_FullMethodName         = "/JettyNat.CoreEngine/GetInfoByName"
+	CoreEngine_GetInfoByPubKey_FullMethodName       = "/JettyNat.CoreEngine/GetInfoByPubKey"
 	CoreEngine_GetInfoConnections_FullMethodName    = "/JettyNat.CoreEngine/GetInfoConnections"
 	CoreEngine_GetInfoForwards_FullMethodName       = "/JettyNat.CoreEngine/GetInfoForwards"
 	CoreEngine_GetInfoOnForwards_FullMethodName     = "/JettyNat.CoreEngine/GetInfoOnForwards"
@@ -34,6 +35,7 @@ const (
 	CoreEngine_UpdateConfig_FullMethodName          = "/JettyNat.CoreEngine/UpdateConfig"
 	CoreEngine_DeleteForward_FullMethodName         = "/JettyNat.CoreEngine/DeleteForward"
 	CoreEngine_ReAutoConnect_FullMethodName         = "/JettyNat.CoreEngine/ReAutoConnect"
+	CoreEngine_AddWhitelistPubKey_FullMethodName    = "/JettyNat.CoreEngine/AddWhitelistPubKey"
 	CoreEngine_Connect_FullMethodName               = "/JettyNat.CoreEngine/Connect"
 	CoreEngine_StartForwardByName_FullMethodName    = "/JettyNat.CoreEngine/StartForwardByName"
 	CoreEngine_DirectConnect_FullMethodName         = "/JettyNat.CoreEngine/DirectConnect"
@@ -51,6 +53,7 @@ const (
 	CoreEngine_SubscribeForward_FullMethodName      = "/JettyNat.CoreEngine/SubscribeForward"
 	CoreEngine_SubscribeCurrentSpeed_FullMethodName = "/JettyNat.CoreEngine/SubscribeCurrentSpeed"
 	CoreEngine_SubscribeCoreMsg_FullMethodName      = "/JettyNat.CoreEngine/SubscribeCoreMsg"
+	CoreEngine_BindConnectEvent_FullMethodName      = "/JettyNat.CoreEngine/BindConnectEvent"
 )
 
 // CoreEngineClient is the client API for CoreEngine service.
@@ -64,6 +67,7 @@ type CoreEngineClient interface {
 	GetOnForwardServers(ctx context.Context, in *GetOnForwardServersRequest, opts ...grpc.CallOption) (*GetOnForwardServersResponse, error)
 	GetCoreConfig(ctx context.Context, in *GetCoreConfigRequest, opts ...grpc.CallOption) (*GetCoreConfigResponse, error)
 	GetInfoByName(ctx context.Context, in *GetInfoByNameRequest, opts ...grpc.CallOption) (*GetInfoByNameResponse, error)
+	GetInfoByPubKey(ctx context.Context, in *GetInfoByPubKeyRequest, opts ...grpc.CallOption) (*GetInfoByNameResponse, error)
 	GetInfoConnections(ctx context.Context, in *GetInfoByNameRequest, opts ...grpc.CallOption) (*GetInfoConnectionsResponse, error)
 	GetInfoForwards(ctx context.Context, in *GetInfoByNameRequest, opts ...grpc.CallOption) (*GetInfoForwardsResponse, error)
 	GetInfoOnForwards(ctx context.Context, in *GetInfoByNameRequest, opts ...grpc.CallOption) (*GetInfoOnForwardsResponse, error)
@@ -75,6 +79,7 @@ type CoreEngineClient interface {
 	UpdateConfig(ctx context.Context, in *UpdateConfigRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	DeleteForward(ctx context.Context, in *DeleteForwardServerRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	ReAutoConnect(ctx context.Context, in *NullRequest, opts ...grpc.CallOption) (*BaseResponse, error)
+	AddWhitelistPubKey(ctx context.Context, in *AddWhitelistPubKeyRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	// 控制类
 	Connect(ctx context.Context, in *ConnectRequest, opts ...grpc.CallOption) (*BaseResponse, error)
 	StartForwardByName(ctx context.Context, in *StartForwardRequest, opts ...grpc.CallOption) (*BaseResponse, error)
@@ -94,6 +99,7 @@ type CoreEngineClient interface {
 	SubscribeForward(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NewForwardMsg], error)
 	SubscribeCurrentSpeed(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CurrentSpeedMsg], error)
 	SubscribeCoreMsg(ctx context.Context, in *SubscribeConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CoreMsg], error)
+	BindConnectEvent(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Decision, ConnEvent], error)
 }
 
 type coreEngineClient struct {
@@ -158,6 +164,16 @@ func (c *coreEngineClient) GetInfoByName(ctx context.Context, in *GetInfoByNameR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetInfoByNameResponse)
 	err := c.cc.Invoke(ctx, CoreEngine_GetInfoByName_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreEngineClient) GetInfoByPubKey(ctx context.Context, in *GetInfoByPubKeyRequest, opts ...grpc.CallOption) (*GetInfoByNameResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetInfoByNameResponse)
+	err := c.cc.Invoke(ctx, CoreEngine_GetInfoByPubKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -248,6 +264,16 @@ func (c *coreEngineClient) ReAutoConnect(ctx context.Context, in *NullRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(BaseResponse)
 	err := c.cc.Invoke(ctx, CoreEngine_ReAutoConnect_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreEngineClient) AddWhitelistPubKey(ctx context.Context, in *AddWhitelistPubKeyRequest, opts ...grpc.CallOption) (*BaseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseResponse)
+	err := c.cc.Invoke(ctx, CoreEngine_AddWhitelistPubKey_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -460,6 +486,19 @@ func (c *coreEngineClient) SubscribeCoreMsg(ctx context.Context, in *SubscribeCo
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type CoreEngine_SubscribeCoreMsgClient = grpc.ServerStreamingClient[CoreMsg]
 
+func (c *coreEngineClient) BindConnectEvent(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Decision, ConnEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CoreEngine_ServiceDesc.Streams[4], CoreEngine_BindConnectEvent_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[Decision, ConnEvent]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CoreEngine_BindConnectEventClient = grpc.BidiStreamingClient[Decision, ConnEvent]
+
 // CoreEngineServer is the server API for CoreEngine service.
 // All implementations must embed UnimplementedCoreEngineServer
 // for forward compatibility.
@@ -471,6 +510,7 @@ type CoreEngineServer interface {
 	GetOnForwardServers(context.Context, *GetOnForwardServersRequest) (*GetOnForwardServersResponse, error)
 	GetCoreConfig(context.Context, *GetCoreConfigRequest) (*GetCoreConfigResponse, error)
 	GetInfoByName(context.Context, *GetInfoByNameRequest) (*GetInfoByNameResponse, error)
+	GetInfoByPubKey(context.Context, *GetInfoByPubKeyRequest) (*GetInfoByNameResponse, error)
 	GetInfoConnections(context.Context, *GetInfoByNameRequest) (*GetInfoConnectionsResponse, error)
 	GetInfoForwards(context.Context, *GetInfoByNameRequest) (*GetInfoForwardsResponse, error)
 	GetInfoOnForwards(context.Context, *GetInfoByNameRequest) (*GetInfoOnForwardsResponse, error)
@@ -482,6 +522,7 @@ type CoreEngineServer interface {
 	UpdateConfig(context.Context, *UpdateConfigRequest) (*BaseResponse, error)
 	DeleteForward(context.Context, *DeleteForwardServerRequest) (*BaseResponse, error)
 	ReAutoConnect(context.Context, *NullRequest) (*BaseResponse, error)
+	AddWhitelistPubKey(context.Context, *AddWhitelistPubKeyRequest) (*BaseResponse, error)
 	// 控制类
 	Connect(context.Context, *ConnectRequest) (*BaseResponse, error)
 	StartForwardByName(context.Context, *StartForwardRequest) (*BaseResponse, error)
@@ -501,6 +542,7 @@ type CoreEngineServer interface {
 	SubscribeForward(*SubscribeConnectRequest, grpc.ServerStreamingServer[NewForwardMsg]) error
 	SubscribeCurrentSpeed(*SubscribeConnectRequest, grpc.ServerStreamingServer[CurrentSpeedMsg]) error
 	SubscribeCoreMsg(*SubscribeConnectRequest, grpc.ServerStreamingServer[CoreMsg]) error
+	BindConnectEvent(grpc.BidiStreamingServer[Decision, ConnEvent]) error
 	mustEmbedUnimplementedCoreEngineServer()
 }
 
@@ -529,6 +571,9 @@ func (UnimplementedCoreEngineServer) GetCoreConfig(context.Context, *GetCoreConf
 func (UnimplementedCoreEngineServer) GetInfoByName(context.Context, *GetInfoByNameRequest) (*GetInfoByNameResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInfoByName not implemented")
 }
+func (UnimplementedCoreEngineServer) GetInfoByPubKey(context.Context, *GetInfoByPubKeyRequest) (*GetInfoByNameResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetInfoByPubKey not implemented")
+}
 func (UnimplementedCoreEngineServer) GetInfoConnections(context.Context, *GetInfoByNameRequest) (*GetInfoConnectionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInfoConnections not implemented")
 }
@@ -555,6 +600,9 @@ func (UnimplementedCoreEngineServer) DeleteForward(context.Context, *DeleteForwa
 }
 func (UnimplementedCoreEngineServer) ReAutoConnect(context.Context, *NullRequest) (*BaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReAutoConnect not implemented")
+}
+func (UnimplementedCoreEngineServer) AddWhitelistPubKey(context.Context, *AddWhitelistPubKeyRequest) (*BaseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AddWhitelistPubKey not implemented")
 }
 func (UnimplementedCoreEngineServer) Connect(context.Context, *ConnectRequest) (*BaseResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Connect not implemented")
@@ -606,6 +654,9 @@ func (UnimplementedCoreEngineServer) SubscribeCurrentSpeed(*SubscribeConnectRequ
 }
 func (UnimplementedCoreEngineServer) SubscribeCoreMsg(*SubscribeConnectRequest, grpc.ServerStreamingServer[CoreMsg]) error {
 	return status.Error(codes.Unimplemented, "method SubscribeCoreMsg not implemented")
+}
+func (UnimplementedCoreEngineServer) BindConnectEvent(grpc.BidiStreamingServer[Decision, ConnEvent]) error {
+	return status.Error(codes.Unimplemented, "method BindConnectEvent not implemented")
 }
 func (UnimplementedCoreEngineServer) mustEmbedUnimplementedCoreEngineServer() {}
 func (UnimplementedCoreEngineServer) testEmbeddedByValue()                    {}
@@ -732,6 +783,24 @@ func _CoreEngine_GetInfoByName_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CoreEngineServer).GetInfoByName(ctx, req.(*GetInfoByNameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CoreEngine_GetInfoByPubKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetInfoByPubKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreEngineServer).GetInfoByPubKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreEngine_GetInfoByPubKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreEngineServer).GetInfoByPubKey(ctx, req.(*GetInfoByPubKeyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -894,6 +963,24 @@ func _CoreEngine_ReAutoConnect_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CoreEngineServer).ReAutoConnect(ctx, req.(*NullRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CoreEngine_AddWhitelistPubKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddWhitelistPubKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreEngineServer).AddWhitelistPubKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreEngine_AddWhitelistPubKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreEngineServer).AddWhitelistPubKey(ctx, req.(*AddWhitelistPubKeyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1176,6 +1263,13 @@ func _CoreEngine_SubscribeCoreMsg_Handler(srv interface{}, stream grpc.ServerStr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type CoreEngine_SubscribeCoreMsgServer = grpc.ServerStreamingServer[CoreMsg]
 
+func _CoreEngine_BindConnectEvent_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(CoreEngineServer).BindConnectEvent(&grpc.GenericServerStream[Decision, ConnEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CoreEngine_BindConnectEventServer = grpc.BidiStreamingServer[Decision, ConnEvent]
+
 // CoreEngine_ServiceDesc is the grpc.ServiceDesc for CoreEngine service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1206,6 +1300,10 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetInfoByName",
 			Handler:    _CoreEngine_GetInfoByName_Handler,
+		},
+		{
+			MethodName: "GetInfoByPubKey",
+			Handler:    _CoreEngine_GetInfoByPubKey_Handler,
 		},
 		{
 			MethodName: "GetInfoConnections",
@@ -1242,6 +1340,10 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReAutoConnect",
 			Handler:    _CoreEngine_ReAutoConnect_Handler,
+		},
+		{
+			MethodName: "AddWhitelistPubKey",
+			Handler:    _CoreEngine_AddWhitelistPubKey_Handler,
 		},
 		{
 			MethodName: "Connect",
@@ -1316,6 +1418,12 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "SubscribeCoreMsg",
 			Handler:       _CoreEngine_SubscribeCoreMsg_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "BindConnectEvent",
+			Handler:       _CoreEngine_BindConnectEvent_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
 		},
 	},
 	Metadata: "core_grpc/core_api.proto",

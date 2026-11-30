@@ -6,6 +6,7 @@ import "jetty_grpc/jetty_grpc.proto";
 
 message InfoDTO {
   string Name = 1;
+  string PubKey = 10;
   string Status = 2;
   string MasterName = 3;
   string Addr = 4;
@@ -212,6 +213,25 @@ message NetStatusRespown {
   double lossRate = 3;
 }
 
+message AddWhitelistPubKeyRequest {
+  string Pubkey = 1;
+  string node = 2;
+}
+
+message ConnEvent {
+  string corr_id     = 1;
+  string conn_id     = 2;
+  string remote_addr = 3;
+  map<string,string> meta = 4;
+}
+
+message Decision {
+  string corr_id = 1;    // 必须原样带回
+  bool   allow   = 2;
+  bool   write   = 3;
+  string reason  = 4;
+}
+
 service CoreEngine {
   // 状态查询类
   rpc GetViewInfo (NullRequest) returns (GetViewInfoResponse);
@@ -220,6 +240,7 @@ service CoreEngine {
   rpc GetOnForwardServers (GetOnForwardServersRequest) returns (GetOnForwardServersResponse);
   rpc GetCoreConfig (GetCoreConfigRequest) returns (GetCoreConfigResponse);
   rpc GetInfoByName (GetInfoByNameRequest) returns (GetInfoByNameResponse);
+  rpc GetInfoByPubKey (GetInfoByPubKeyRequest) returns (GetInfoByNameResponse);
   rpc GetInfoConnections (GetInfoByNameRequest) returns (GetInfoConnectionsResponse);
   rpc GetInfoForwards (GetInfoByNameRequest) returns (GetInfoForwardsResponse);
   rpc GetInfoOnForwards (GetInfoByNameRequest) returns (GetInfoOnForwardsResponse);
@@ -232,6 +253,7 @@ service CoreEngine {
   rpc UpdateConfig (UpdateConfigRequest) returns (BaseResponse);
   rpc DeleteForward (DeleteForwardServerRequest) returns (BaseResponse);
   rpc ReAutoConnect (NullRequest) returns (BaseResponse);
+  rpc AddWhitelistPubKey(AddWhitelistPubKeyRequest) returns(BaseResponse);
 
   // 控制类
   rpc Connect (ConnectRequest) returns (BaseResponse);
@@ -253,4 +275,5 @@ service CoreEngine {
   rpc SubscribeForward (SubscribeConnectRequest) returns (stream NewForwardMsg);
   rpc SubscribeCurrentSpeed (SubscribeConnectRequest) returns (stream CurrentSpeedMsg);
   rpc SubscribeCoreMsg (SubscribeConnectRequest) returns (stream CoreMsg);
+  rpc BindConnectEvent(stream Decision) returns (stream ConnEvent);
 }

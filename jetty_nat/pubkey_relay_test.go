@@ -80,7 +80,10 @@ func TestJettyPubConnectExcludesRelayCandidates(t *testing.T) {
 	direct, relay := &pubKeyTestClient{}, &pubKeyTestClient{}
 	caller := pubKeyTestInfo("source", false, &pubKeyTestClient{})
 	m.jetty["source"] = caller
-	m.jetty["direct"] = pubKeyTestInfo("direct", false, direct)
+	directInfo := pubKeyTestInfo("direct", false, direct)
+	// 公钥广播搜索会排除私网/回环地址，用公网测试地址表示"可被探测的直连节点"
+	directInfo.Addr = &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 5502}
+	m.jetty["direct"] = directInfo
 	m.jetty["relay"] = pubKeyTestInfo("relay", true, relay)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

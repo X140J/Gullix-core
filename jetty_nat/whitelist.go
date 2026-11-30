@@ -74,9 +74,7 @@ func SaveWhitelist(filePath string, whitelist map[string]string) error {
 	sort.Strings(keys)
 
 	var buf strings.Builder
-	buf.WriteString("# Jetty 白名单\n")
-	buf.WriteString("# 格式: pubkey = noteName\n")
-	buf.WriteString("# 以 # 开头的行为注释，空行忽略\n\n")
+	buf.WriteString(whitelistTemplate + "\n\n")
 	for _, k := range keys {
 		buf.WriteString(k)
 		buf.WriteString(" = ")

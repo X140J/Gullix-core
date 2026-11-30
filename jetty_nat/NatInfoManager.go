@@ -100,7 +100,7 @@ type NatInfoManager struct {
 	relaySessions map[*Forward]relaySession
 }
 
-func (m *NatInfoManager) GetByName(name string) (*Info, bool) {
+func (m *NatInfoManager) GetInfoByName(name string) (*Info, bool) {
 	m.mu.Lock()
 	list := make([]*Info, 0, len(m.jetty))
 	for _, v := range m.jetty {
@@ -108,7 +108,6 @@ func (m *NatInfoManager) GetByName(name string) (*Info, bool) {
 	}
 	m.mu.Unlock()
 
-	// 在锁外通过 GetName 读取（Name 由 info.mu 保护），避免 m.mu 与 info.mu 嵌套
 	for _, v := range list {
 		if v.GetName() == name {
 			return v, true
@@ -135,11 +134,11 @@ func (m *NatInfoManager) DirectConnect(addr net.Addr) (*Info, error) {
 }
 
 func (m *NatInfoManager) JettyConnect(from string, to string) error {
-	fromInfo, ok := m.GetByName(from)
+	fromInfo, ok := m.GetInfoByName(from)
 	if !ok {
 		return fmt.Errorf("未找到接应对象")
 	}
-	_, ok = m.GetByName(to)
+	_, ok = m.GetInfoByName(to)
 	if ok {
 		return fmt.Errorf("已连接同名对象")
 	}
@@ -256,7 +255,7 @@ func (m *NatInfoManager) GetAllOnlineConnectionsOrderByName() []*Info {
 	return JettyInfos
 }
 
-func (m *NatInfoManager) SetInfo(pubkey string, info *Info) {
+func (m *NatInfoManager) setInfo(pubkey string, info *Info) {
 	m.mu.Lock()
 	old, ok := m.jetty[pubkey]
 	m.jetty[pubkey] = info
@@ -279,7 +278,7 @@ func (m *NatInfoManager) CloseAllConnection() {
 }
 
 func (m *NatInfoManager) CloseByName(name string) {
-	info, ok := m.GetByName(name)
+	info, ok := m.GetInfoByName(name)
 	if ok {
 		err := info.Close()
 		if err != nil {
@@ -394,7 +393,7 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 	}
 	info.SetStatus("Online")
 
-	m.SetInfo(info.PublicKey, info)
+	m.setInfo(info.PublicKey, info)
 	if path != nil && path.ready != nil {
 		select {
 		case path.ready <- info:

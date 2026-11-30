@@ -92,5 +92,8 @@ func (a *AppConfig) Validate() error {
 			return invalidConfig("TunConfig.Gateway", "网关必须在 IPv4 地址池内")
 		}
 	}
+	if a.Common.AuthApproveTimeout < 0 {
+		return invalidConfig("CommonConfig.AuthApproveTimeout", "授权超时不能为负数（秒）；0 表示使用默认值")
+	}
 	return nil
 }

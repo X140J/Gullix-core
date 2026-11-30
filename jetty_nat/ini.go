@@ -81,10 +81,11 @@ type NetworkConfig struct {
 }
 
 type CommonConfig struct {
-	CoreGRPCAddr  string `ini:"CoreGRPCAddr"`
-	ListenPort    string `ini:"listenPort"`
-	Name          string `ini:"name"`
-	WhiteListMode bool   `ini:"WhiteListMode"`
+	CoreGRPCAddr       string `ini:"CoreGRPCAddr"`
+	ListenPort         string `ini:"listenPort"`
+	Name               string `ini:"name"`
+	WhiteListMode      bool   `ini:"WhiteListMode"`
+	AuthApproveTimeout int    `ini:"AuthApproveTimeout"` // 外部授权等待秒数；<=0 用默认
 }
 
 type ForwardConfig struct {
@@ -231,36 +232,6 @@ type AppConfigDTO struct {
 	FirstTime     bool              `json:"first_time"`
 	WhiteListMode bool              `json:"white_list_mode"`
 	Whitelist     map[string]string `json:"whitelist"`
-}
-
-func (m *NatInfoManager) UpdateConfig(currentDTO AppConfigDTO) error {
-	cfg := m.Config
-
-	cfg.mu.Lock()
-	// 同步 Common 部分 (注意 DTO 与 Config 的字段映射关系)
-	cfg.Common.Name = currentDTO.Name
-	cfg.Common.ListenPort = currentDTO.ListenPort
-	cfg.Common.WhiteListMode = currentDTO.WhiteListMode
-
-	// 同步 Key 部分
-	cfg.Key.PassKey = currentDTO.PassKey
-
-	// 同步 Forward 部分
-	cfg.Forward.On = currentDTO.ForwardOn
-	cfg.Forward.ForwardPath = currentDTO.ForwardPath
-
-	// 同步 Tun 部分
-	cfg.Tun.On = currentDTO.TunOn
-	cfg.Tun.AutoForward = currentDTO.AutoForward
-	cfg.Tun.IPPool = currentDTO.IPPool
-	cfg.Tun.Gateway = currentDTO.Gateway
-	cfg.Tun.CopyNetWork = currentDTO.CopyNetWork
-
-	// 同步白名单 (DTO 内部已处理深拷贝)
-	cfg.Whitelist = currentDTO.Whitelist
-	cfg.mu.Unlock()
-
-	return cfg.SaveConfig(ConfigPath)
 }
 
 func (a *AppConfig) DTO() *core_grpc.AppConfigDTO {

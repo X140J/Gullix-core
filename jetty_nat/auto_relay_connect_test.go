@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"core/jetty_grpc"
+
 	"google.golang.org/grpc"
 )
 
@@ -79,7 +80,7 @@ func TestAutoRelayConnectPublicPath(t *testing.T) {
 			}
 			peer := pubKeyTestInfo(target, true, &pubKeyTestClient{})
 			peer.relayPubKey = key
-			m.SetInfo(target, peer)
+			m.setInfo(target, peer)
 			forward, ok := m.jetty[key].GetForwardByID(r.GetForwardId())
 			if !ok || forward.relayIngress == nil {
 				t.Fatal("relay attempt did not install an ingress record")

@@ -25,6 +25,8 @@ listenPort    = 5502
 name          = null
 ; true = 仅允许 [whitelist] 中的公钥接入（生产环境强烈建议开启）
 WhiteListMode = true
+; 未授权节点接入时的外部授权等待秒数；0 或省略 = 默认 30 秒
+AuthApproveTimeout = 30
 
 [LighthouseConfig]
 ; 灯塔/中继节点，用于自动发现

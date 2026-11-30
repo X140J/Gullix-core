@@ -77,7 +77,7 @@ func (j *jettyControlServer) AuthChallenge(c context.Context, r *jetty_grpc.Auth
 }
 
 func (j *jettyControlServer) ToJettyConnect(c context.Context, r *jetty_grpc.ToJettyConnectRequest) (*jetty_grpc.ToJettyConnectRespown, error) {
-	info, ok := NatInfoMgr.GetByName(r.TargetName)
+	info, ok := NatInfoMgr.GetInfoByName(r.TargetName)
 	if !ok {
 		return &jetty_grpc.ToJettyConnectRespown{Success: false}, errors.New("未找到对象")
 	}
@@ -302,11 +302,11 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 	go func() {
 		var wg sync.WaitGroup
 		for _, v := range infos {
-			ip := net.ParseIP(v.Addr.String())
-			if v == nil ||
-				v == j.info ||
-				v.IsRelay() ||
-				isNonPublicIP(ip) {
+			if v == nil || v.Addr == nil || v == j.info || v.IsRelay() {
+				continue
+			}
+			host, _, err := net.SplitHostPort(v.Addr.String())
+			if err != nil || isNonPublicIP(net.ParseIP(host)) {
 				continue
 			}
 			wg.Go(func() {

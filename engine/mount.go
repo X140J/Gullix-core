@@ -8,15 +8,61 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"time"
+	"uuid"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
+var (
+	ErrNotFound = errors.New("未找到用户")
+)
+
 type CoreGrpcServer struct {
 	coreMgr *JettyNat.NatInfoManager
 	core_grpc.UnimplementedCoreEngineServer
+	reg   *JettyNat.Registry
+	queue *JettyNat.ConnQueue
+}
+
+func NewCoreGrpcServer(core *JettyNat.NatInfoManager) *CoreGrpcServer {
+	s := &CoreGrpcServer{coreMgr: core, reg: JettyNat.NewRegistry()}
+	// 队列把需要外部裁决的事件（节点身份授权 / 转发连接授权）串行化转发给订阅者，
+	// 提供有界并发、排队超时、拉黑与统计，防止未授权连接洪泛打爆判断 RPC。
+	s.queue = JettyNat.New(s.judge, JettyNat.Options{})
+	s.queue.Start()
+	if core != nil {
+		JettyNat.SetConnApprover(s)
+	}
+	return s
+}
+
+// judge 把队列里的 Payload 转发给订阅者并等待裁决。
+func (s *CoreGrpcServer) judge(ctx context.Context, p JettyNat.Payload) (JettyNat.Verdict, error) {
+	allow, write, err := s.Decide(ctx, p.ID, p.RemoteAddr, p.Meta)
+	if err != nil {
+		return JettyNat.Verdict{}, err
+	}
+	return JettyNat.Verdict{Allow: allow, Write: write}, nil
+}
+
+// Approve 实现 JettyNat.ConnApprover：把节点身份授权请求入队并等待订阅者裁决。
+func (s *CoreGrpcServer) Approve(ctx context.Context, req JettyNat.ApproveRequest) (JettyNat.ApproveResult, error) {
+	verdict, err := s.queue.Enqueue(ctx, JettyNat.Payload{
+		ID:         req.PubKey,
+		RemoteAddr: req.Addr,
+		Meta: map[string]string{
+			"pub_key": req.PubKey,
+			"name":    req.Name,
+			"addr":    req.Addr,
+		},
+	})
+	if err != nil {
+		return JettyNat.ApproveResult{}, err
+	}
+	return JettyNat.ApproveResult{Allow: verdict.Allow, Write: verdict.Write}, nil
 }
 
 func (s *CoreGrpcServer) GetConnectionMap(ctx context.Context, _ *core_grpc.NullRequest) (*core_grpc.CoreConnectionMapResponse, error) {
@@ -77,9 +123,22 @@ func (s *CoreGrpcServer) GetInfoByName(c context.Context, r *core_grpc.GetInfoBy
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
 	}
 
-	info, ok := s.coreMgr.GetByName(r.Name)
+	info, ok := s.coreMgr.GetInfoByName(r.Name)
 	if !ok {
-		return &core_grpc.GetInfoByNameResponse{Success: false}, errors.New("未找到用户")
+		return &core_grpc.GetInfoByNameResponse{Success: false}, ErrNotFound
+	}
+
+	return &core_grpc.GetInfoByNameResponse{Success: true, Data: info.ToDTO()}, nil
+}
+
+func (s *CoreGrpcServer) GetInfoByPubKey(c context.Context, r *core_grpc.GetInfoByPubKeyRequest) (*core_grpc.GetInfoByNameResponse, error) {
+	if s.coreMgr == nil {
+		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
+	}
+
+	info, ok := s.coreMgr.GetInfoByPubKey(r.PubKey)
+	if !ok {
+		return &core_grpc.GetInfoByNameResponse{Success: false}, ErrNotFound
 	}
 
 	return &core_grpc.GetInfoByNameResponse{Success: true, Data: info.ToDTO()}, nil
@@ -89,9 +148,9 @@ func (s *CoreGrpcServer) GetInfoConnections(c context.Context, r *core_grpc.GetI
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
 	}
 
-	info, ok := s.coreMgr.GetByName(r.Name)
+	info, ok := s.coreMgr.GetInfoByName(r.Name)
 	if !ok {
-		return nil, errors.New("未找到用户")
+		return nil, ErrNotFound
 	}
 	list := info.GetConnectionsList()
 
@@ -102,9 +161,9 @@ func (s *CoreGrpcServer) GetInfoForwards(c context.Context, r *core_grpc.GetInfo
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
 	}
 
-	info, ok := s.coreMgr.GetByName(r.Name)
+	info, ok := s.coreMgr.GetInfoByName(r.Name)
 	if !ok {
-		return nil, errors.New("未找到用户")
+		return nil, ErrNotFound
 	}
 
 	servers, err := info.GetForwardServers()
@@ -123,9 +182,9 @@ func (s *CoreGrpcServer) GetInfoOnForwards(c context.Context, r *core_grpc.GetIn
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
 	}
 
-	info, ok := s.coreMgr.GetByName(r.Name)
+	info, ok := s.coreMgr.GetInfoByName(r.Name)
 	if !ok {
-		return nil, errors.New("未找到用户")
+		return nil, ErrNotFound
 	}
 
 	list := info.GetOnForwardServer()
@@ -136,7 +195,7 @@ func (s *CoreGrpcServer) GetInfoOnForwards(c context.Context, r *core_grpc.GetIn
 func (s *CoreGrpcServer) GetInfoNetStatus(c context.Context, r *core_grpc.GetInfoByPubKeyRequest) (*core_grpc.NetStatusRespown, error) {
 	info, ok := s.coreMgr.GetInfoByPubKey(r.PubKey)
 	if !ok {
-		return nil, errors.New("未找到用户")
+		return nil, ErrNotFound
 	}
 
 	up, down, lost := info.GetTotalTraffic()
@@ -165,9 +224,9 @@ func (s *CoreGrpcServer) StopOnForwardServer(c context.Context, r *core_grpc.Sto
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
 	}
 
-	info, ok := s.coreMgr.GetByName(r.InfoName)
+	info, ok := s.coreMgr.GetInfoByName(r.InfoName)
 	if !ok {
-		return nil, errors.New("未找到用户")
+		return nil, ErrNotFound
 	}
 
 	err := info.StopForwardByID(r.UUID)
@@ -177,9 +236,6 @@ func (s *CoreGrpcServer) StopOnForwardServer(c context.Context, r *core_grpc.Sto
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
 func (s *CoreGrpcServer) DeleteForward(c context.Context, r *core_grpc.DeleteForwardServerRequest) (*core_grpc.BaseResponse, error) {
-	if s.coreMgr == nil {
-		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
-	}
 
 	err := s.coreMgr.DeleteForwardServerByName(r.ForwardName...)
 	if err != nil {
@@ -188,6 +244,16 @@ func (s *CoreGrpcServer) DeleteForward(c context.Context, r *core_grpc.DeleteFor
 
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
+
+func (s *CoreGrpcServer) AddWhitelistPubKey(c context.Context, r *core_grpc.AddWhitelistPubKeyRequest) (*core_grpc.BaseResponse, error) {
+	err := s.coreMgr.AddWhitelistPubKey(r.Pubkey, r.Node)
+	if err != nil {
+		return &core_grpc.BaseResponse{Success: false, Message: err.Error()}, err
+	}
+
+	return &core_grpc.BaseResponse{Success: true}, nil
+}
+
 func (s *CoreGrpcServer) CloseCore(context.Context, *core_grpc.GetAllConnectionsRequest) (*core_grpc.BaseResponse, error) {
 	if s.coreMgr == nil {
 		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
@@ -217,7 +283,7 @@ func (s *CoreGrpcServer) DirectConnect(c context.Context, r *core_grpc.DirectCon
 	return &core_grpc.BaseResponse{Success: true}, err
 }
 func (s *CoreGrpcServer) JettyConnect(c context.Context, r *core_grpc.JettyConnectRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := s.coreMgr.GetByName(r.From)
+	info, ok := s.coreMgr.GetInfoByName(r.From)
 	if !ok {
 		return &core_grpc.BaseResponse{Success: false}, errors.New("未找到接应对象")
 	}
@@ -228,21 +294,21 @@ func (s *CoreGrpcServer) JettyConnect(c context.Context, r *core_grpc.JettyConne
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
 func (s *CoreGrpcServer) DisconnectInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := s.coreMgr.GetByName(r.Name)
+	info, ok := s.coreMgr.GetInfoByName(r.Name)
 	if !ok {
-		return &core_grpc.BaseResponse{Success: false}, errors.New("未知用户")
+		return &core_grpc.BaseResponse{Success: false, Message: ErrNotFound.Error()}, ErrNotFound
 	}
 	err := info.Close()
 	if err != nil {
-		return &core_grpc.BaseResponse{Success: false}, err
+		return &core_grpc.BaseResponse{Success: false, Message: err.Error()}, err
 	}
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
 
 func (s *CoreGrpcServer) RemoveInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := s.coreMgr.GetByName(r.Name)
+	info, ok := s.coreMgr.GetInfoByName(r.Name)
 	if !ok {
-		return &core_grpc.BaseResponse{Success: false}, errors.New("未知用户")
+		return &core_grpc.BaseResponse{Success: false, Message: ErrNotFound.Error()}, ErrNotFound
 	}
 	err := info.Remove()
 	if err != nil {
@@ -252,9 +318,9 @@ func (s *CoreGrpcServer) RemoveInfoByName(c context.Context, r *core_grpc.GetInf
 }
 
 func (s *CoreGrpcServer) ReconnectInfoByName(c context.Context, r *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := s.coreMgr.GetByName(r.Name)
+	info, ok := s.coreMgr.GetInfoByName(r.Name)
 	if !ok {
-		return &core_grpc.BaseResponse{Success: false}, errors.New("未知用户")
+		return &core_grpc.BaseResponse{Success: false, Message: ErrNotFound.Error()}, ErrNotFound
 	}
 	err := info.Reconnect()
 	if err != nil {
@@ -361,11 +427,10 @@ func (s *CoreGrpcServer) GetViewInfo(context.Context, *core_grpc.NullRequest) (*
 }
 
 func (s *CoreGrpcServer) StartTunMode(ctx context.Context, m *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := s.coreMgr.GetByName(m.Name)
+	info, ok := s.coreMgr.GetInfoByName(m.Name)
 	if !ok {
-		return &core_grpc.BaseResponse{Success: false, Message: "未知目标"}, errors.New("未知目标")
+		return &core_grpc.BaseResponse{Success: false, Message: ErrNotFound.Error()}, ErrNotFound
 	}
-	logger.Sugar.Infof("将与%s开启TUN模式", info.Name)
 	err := info.StartTunMode()
 	if err != nil {
 		return &core_grpc.BaseResponse{Success: false, Message: err.Error()}, err
@@ -383,9 +448,9 @@ func (s *CoreGrpcServer) ToPubKeyConnect(c context.Context, r *core_grpc.ToPubKe
 }
 
 func (s *CoreGrpcServer) StartForwardByName(c context.Context, r *core_grpc.StartForwardRequest) (*core_grpc.BaseResponse, error) {
-	info, ok := s.coreMgr.GetByName(r.InfoName)
+	info, ok := s.coreMgr.GetInfoByName(r.InfoName)
 	if !ok {
-		return nil, errors.New("未知目标")
+		return &core_grpc.BaseResponse{Success: false, Message: ErrNotFound.Error()}, ErrNotFound
 	}
 	f := &JettyNat.Forward{
 		Target: info,
@@ -427,4 +492,100 @@ func (s *CoreGrpcServer) ReAutoConnect(context.Context, *core_grpc.NullRequest) 
 	s.coreMgr.AutoConnectTargets()
 
 	return &core_grpc.BaseResponse{Success: true}, nil
+}
+
+func (s *CoreGrpcServer) BindConnectEvent(stream grpc.BidiStreamingServer[core_grpc.Decision, core_grpc.ConnEvent]) error {
+	userID := fmt.Sprintf("u-%d", time.Now().UnixNano())
+
+	sess := &JettyNat.UserSession{
+		Id:      userID,
+		SendCh:  make(chan *core_grpc.ConnEvent, 256),
+		Pending: make(map[string]chan *core_grpc.Decision),
+		Closed:  make(chan struct{}),
+	}
+	s.reg.Add(sess)
+	defer func() {
+		s.reg.Remove(userID)
+		sess.FinishPending()
+	}()
+
+	recvDone := make(chan error, 1)
+	go func() {
+		for {
+			dec, err := stream.Recv()
+			if err != nil {
+				recvDone <- err
+				return
+			}
+			sess.Pmu.Lock()
+			ch, ok := sess.Pending[dec.CorrId]
+			sess.Pmu.Unlock()
+			if ok {
+				select {
+				case ch <- dec: // buffered(1)，永不阻塞
+				default:
+				}
+			}
+		}
+	}()
+
+	for {
+		select {
+		case <-stream.Context().Done():
+			return nil
+		case <-recvDone:
+			return nil
+		case <-sess.Closed:
+			return nil
+		case ev := <-sess.SendCh:
+			if err := stream.Send(ev); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// Decide 推送一个 ConnEvent 到某个用户端，并阻塞等待它的 Decision。
+// 返回 (allow, write, err)：write 表示"放行并持久化"（身份授权=写白名单）。
+// ctx 超时 / 用户端断流 / 无在线订阅者时返回错误，由队列统一转成"拒绝"。
+func (s *CoreGrpcServer) Decide(ctx context.Context, connID string, remoteAddr string, meta map[string]string) (allow bool, write bool, err error) {
+	sess := s.reg.Pick(connID)
+	if sess == nil {
+		return false, false, JettyNat.ErrNoJudge
+	}
+
+	corrID := uuid.New().String()
+	ch := make(chan *core_grpc.Decision, 1)
+
+	sess.Pmu.Lock()
+	sess.Pending[corrID] = ch
+	sess.Pmu.Unlock()
+	defer func() {
+		sess.Pmu.Lock()
+		delete(sess.Pending, corrID)
+		sess.Pmu.Unlock()
+	}()
+
+	ev := &core_grpc.ConnEvent{
+		CorrId:     corrID,
+		ConnId:     connID,
+		RemoteAddr: remoteAddr,
+		Meta:       meta,
+	}
+	select {
+	case sess.SendCh <- ev: // 投递到发送通道
+	case <-ctx.Done(): // 排队等不到发送机会 → 队列层面的超时
+		return false, false, ctx.Err()
+	case <-sess.Closed:
+		return false, false, JettyNat.ErrSessionClosed
+	}
+
+	select {
+	case dec := <-ch: // 用户端回传了判断
+		return dec.Allow, dec.Write, nil
+	case <-ctx.Done(): // 等判断超时
+		return false, false, ctx.Err()
+	case <-sess.Closed: // 用户端断开
+		return false, false, JettyNat.ErrSessionClosed
+	}
 }
