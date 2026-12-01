@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026  X140J
+#
+# This file is part of Gullix-core and is licensed under the
+# GNU Affero General Public License v3.0 or later.
+# See <https://www.gnu.org/licenses/>.
 # Run from any directory; the core uses paths relative to its working directory.
 set -euo pipefail
 
