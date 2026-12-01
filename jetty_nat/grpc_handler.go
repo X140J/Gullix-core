@@ -122,7 +122,7 @@ func (j *jettyControlServer) GetConnections(context.Context, *jetty_grpc.Null) (
 
 	var list []string
 	for _, v := range infoList {
-		if v.Status == "Offline" {
+		if v.GetStatus() == Offline {
 			continue
 		}
 		list = append(list, v.GetName())

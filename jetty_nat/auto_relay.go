@@ -1,3 +1,20 @@
+/*
+   Copyright (C) 2026  X140J
+
+   This program is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU Affero General Public License for more details.
+
+   You should have received a copy of the GNU Affero General Public License
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
 package JettyNat
 
 import (
@@ -40,7 +57,7 @@ func (m *NatInfoManager) autoRelayConnect(ctx context.Context, pubKey string,
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if target, ok := m.GetInfoByPubKey(pubKey); ok && target != nil && target.GetStatus() == "Online" {
+	if target, ok := m.GetInfoByPubKey(pubKey); ok && target != nil && target.GetStatus() == Online {
 		return nil
 	}
 	type candidate struct {
@@ -108,9 +125,7 @@ func directOnlinePeer(peer *Info) bool {
 	if peer == nil {
 		return false
 	}
-	peer.mu.Lock()
-	defer peer.mu.Unlock()
-	return peer.Status == "Online" && !peer.isRelay && peer.grpcClient != nil
+	return peer.GetStatus() == Online && !peer.isRelay && peer.grpcClient != nil
 }
 
 // probeRelay 分别测量两段 RTT，不把中继测量目标所花的等待时间计入第一段。

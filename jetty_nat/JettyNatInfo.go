@@ -34,8 +34,32 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
+type ConnStatus int
+
+const (
+	Offline ConnStatus = iota
+	Online
+	Handshaking
+	Unknown
+)
+
+func (c ConnStatus) String() string {
+	switch c {
+	case Online:
+		return "Online"
+	case Offline:
+		return "Offline"
+	case Handshaking:
+		return "Handshaking"
+	case Unknown:
+		return "Unknown"
+	default:
+		return fmt.Sprintf("ConnStatus(%d)", int(c))
+	}
+}
+
 type Info struct {
-	Status    string
+	Status    ConnStatus
 	Mod       int
 	Name      string
 	PublicKey string
@@ -116,7 +140,7 @@ func (info *Info) ToDTO() *core_grpc.InfoDTO {
 	return &core_grpc.InfoDTO{
 		Name:        info.Name,
 		PubKey:      info.PublicKey,
-		Status:      info.Status,
+		Status:      info.Status.String(),
 		MasterName:  masterName,
 		Addr:        addrStr,
 		TunAddr:     tunAddrStr,
@@ -246,7 +270,7 @@ func (info *Info) watchConn(conn *quic.Conn) {
 		for {
 			select {
 			case <-ctx.Done():
-				info.SetStatus("Offline")
+				info.SetStatus(Offline)
 				return
 			case <-ticker.C:
 				reqc := make(chan time.Duration, 1)
@@ -261,16 +285,16 @@ func (info *Info) watchConn(conn *quic.Conn) {
 
 				select {
 				case <-reqc:
-					info.SetStatus("Online")
+					info.SetStatus(Online)
 					info.SetDelay(info.GetConnectionStats().SmoothedRTT)
 					info.SetActiveTimeSinceConnect()
 				case <-errc:
-					info.SetStatus("Offline")
+					info.SetStatus(Offline)
 					return
 				case <-time.After(2 * time.Second):
-					info.SetStatus("Unknown")
+					info.SetStatus(Unknown)
 				case <-ctx.Done():
-					info.SetStatus("Offline")
+					info.SetStatus(Offline)
 					return
 				}
 			}
@@ -316,7 +340,7 @@ func (info *Info) GetTotalTraffic() (uint64, uint64, float64) {
 	return status.BytesSent, status.BytesReceived, lossRate
 }
 
-func (info *Info) SetStatus(s string) {
+func (info *Info) SetStatus(s ConnStatus) {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 	info.Status = s
@@ -328,7 +352,7 @@ func (info *Info) SetName(name string) {
 	info.mu.Unlock()
 }
 
-func (info *Info) GetStatus() string {
+func (info *Info) GetStatus() ConnStatus {
 	info.mu.Lock()
 	defer info.mu.Unlock()
 	return info.Status
@@ -407,19 +431,16 @@ func (info *Info) Reconnect() error {
 	info.reconnectMu.Lock()
 	defer info.reconnectMu.Unlock()
 
-	info.mu.Lock()
-	currentStatus := info.Status
-	info.mu.Unlock()
-	if currentStatus == "Online" {
+	currentStatus := info.GetStatus()
+
+	if currentStatus == Online {
 		return nil
 	}
 
 	if info.master != nil {
-		info.master.mu.Lock()
-		masterStatus := info.master.Status
-		info.master.mu.Unlock()
+		masterStatus := info.master.GetStatus()
 
-		if masterStatus == "Offline" {
+		if masterStatus == Offline {
 			err := info.master.Reconnect()
 			if err != nil {
 				return err

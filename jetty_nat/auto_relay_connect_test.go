@@ -1,3 +1,20 @@
+/*
+   Copyright (C) 2026  X140J
+
+   This program is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU Affero General Public License for more details.
+
+   You should have received a copy of the GNU Affero General Public License
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
 package JettyNat
 
 import (
@@ -21,7 +38,7 @@ func TestAutoRelayRequestRejectsIndirectOrMissingTarget(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			target := pubKeyTestInfo("target", state == "relayed", &pubKeyTestClient{})
 			if state == "Offline" {
-				target.Status = "Offline"
+				target.Status = Offline
 			}
 			if state != "missing" {
 				m.jetty["target"] = target
@@ -89,7 +106,7 @@ func TestAutoRelayConnectPublicPath(t *testing.T) {
 			forward.relayIngress.ready <- peer
 			return &jetty_grpc.BaseRespown{Success: true}, nil
 		}
-		m.jetty[key] = &Info{PublicKey: key, Status: "Online", grpcClient: client, ctx: m.Ctx, Forwards: make(map[string]*Forward)}
+		m.jetty[key] = &Info{PublicKey: key, Status: Online, grpcClient: client, ctx: m.Ctx, Forwards: make(map[string]*Forward)}
 	}
 	if err := m.AutoRelayConnect(target); err != nil {
 		t.Fatal(err)

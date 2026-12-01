@@ -1,3 +1,20 @@
+/*
+   Copyright (C) 2026  X140J
+
+   This program is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU Affero General Public License for more details.
+
+   You should have received a copy of the GNU Affero General Public License
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
 package JettyNat
 
 import (
@@ -20,7 +37,7 @@ func TestAutoRelayConnectRanksBothLegsAndFallsBack(t *testing.T) {
 	m.jetty[fast] = pubKeyTestInfo(fast, false, &pubKeyTestClient{})
 	m.jetty[slow] = pubKeyTestInfo(slow, false, &pubKeyTestClient{})
 	offline := pubKeyTestInfo("offline", false, &pubKeyTestClient{})
-	offline.Status = "Offline"
+	offline.Status = Offline
 	m.jetty["offline"] = offline
 	m.jetty["relayed"] = pubKeyTestInfo("relayed", true, &pubKeyTestClient{})
 	var mu sync.Mutex
@@ -111,9 +128,9 @@ func TestAutoRelayProbeRequiresDirectOnlineTarget(t *testing.T) {
 	m := pubKeyTestManager(t)
 	key := strings.Repeat("bb", 32)
 	target := latencyTestInfo(t, nil)
-	target.PublicKey, target.Status = key, "Online"
+	target.PublicKey, target.Status = key, Online
 	m.jetty[key] = target
-	server := &jettyControlServer{info: &Info{Status: "Online", grpcClient: &pubKeyTestClient{}}}
+	server := &jettyControlServer{info: &Info{Status: Online, grpcClient: &pubKeyTestClient{}}}
 	request := &jetty_grpc.AutoRelayConnectRequest{ToPubKey: key}
 	response, err := server.AutoRelayConnect(context.Background(), request)
 	if err != nil || response == nil || response.ToPubKey != key || response.TargetRttNs < 0 {
@@ -121,11 +138,11 @@ func TestAutoRelayProbeRequiresDirectOnlineTarget(t *testing.T) {
 	}
 	for _, state := range []string{"Offline", "relayed", "missing"} {
 		t.Run(state, func(t *testing.T) {
-			target.Status = "Online"
+			target.Status = Online
 			target.SetRelay(false)
 			switch state {
 			case "Offline":
-				target.Status = "Offline"
+				target.Status = Offline
 			case "relayed":
 				target.SetRelay(true)
 			case "missing":

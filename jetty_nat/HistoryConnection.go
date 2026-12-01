@@ -58,7 +58,7 @@ func ExtractToHistory(info *Info) NatHistory {
 	history := NatHistory{
 		StructType:    "JettyNatInfo", // 记录结构体的名称
 		NodeID:        info.Name,
-		Status:        info.Status,
+		Status:        info.Status.String(),
 		Mod:           info.Mod,
 		ConnectTime:   info.connectTime,
 		PublicKey:     info.PublicKey,

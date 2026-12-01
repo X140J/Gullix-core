@@ -1,3 +1,20 @@
+/*
+   Copyright (C) 2026  X140J
+
+   This program is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU Affero General Public License for more details.
+
+   You should have received a copy of the GNU Affero General Public License
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
 package JettyNat
 
 import (
@@ -7,6 +24,7 @@ import (
 	"time"
 
 	"core/jetty_grpc"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -19,7 +37,7 @@ func TestConnectionMapSnapshotKeepsOnlyLivePeers(t *testing.T) {
 	via := pubKeyTestInfo("target", true, nil)
 	via.relayPubKey = "relay"
 	offline := pubKeyTestInfo("offline", false, nil)
-	offline.SetStatus("Offline")
+	offline.SetStatus(Offline)
 	m.jetty["caller"], m.jetty["target"], m.jetty["offline"] = caller, via, offline
 	noHops := uint32(0)
 	resp, err := (&jettyControlServer{info: caller}).GetConnectionMap(context.Background(), &jetty_grpc.GetConnectionMapRequest{RemainingHops: &noHops})

@@ -73,7 +73,7 @@ func (info *Info) JettyConnect(to string) error {
 	// 注意：这里必须用独立变量名，不能遮蔽接收者 info，
 	// 否则下面传给 JettyConnect 的将是目标节点而不是本节点
 	if target, ok := NatInfoMgr.GetInfoByName(to); ok {
-		if target.GetStatus() == "Online" {
+		if target.GetStatus() == Online {
 			return fmt.Errorf("已连接同名对象")
 		}
 	}
@@ -153,7 +153,7 @@ func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey stri
 	}
 	info, ok := m.GetInfoByPubKey(pubKey)
 	if ok && info != nil && !info.IsRelay() {
-		if info.GetStatus() == "Online" {
+		if info.GetStatus() == Online {
 			logger.Sugar.Infof("目标已经连接: %s", info.Name)
 			return errors.New(fmt.Sprintf("目标已经连接: %s", info.Name))
 		}

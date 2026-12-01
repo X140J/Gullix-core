@@ -1,3 +1,20 @@
+/*
+   Copyright (C) 2026  X140J
+
+   This program is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU Affero General Public License for more details.
+
+   You should have received a copy of the GNU Affero General Public License
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
 package JettyNat
 
 import (
@@ -13,6 +30,7 @@ import (
 	"uuid"
 
 	"core/jetty_grpc"
+
 	"google.golang.org/grpc"
 )
 
@@ -48,7 +66,7 @@ func pubKeyTestManager(t *testing.T) *NatInfoManager {
 	return m
 }
 func pubKeyTestInfo(key string, relay bool, client *pubKeyTestClient) *Info {
-	return &Info{PublicKey: key, Name: key, isRelay: relay, Status: "Online", Addr: &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5502}, grpcClient: client}
+	return &Info{PublicKey: key, Name: key, isRelay: relay, Status: Online, Addr: &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5502}, grpcClient: client}
 }
 func pubKeyTestRequest(target string) *jetty_grpc.JettyPubConnectRequest {
 	return &jetty_grpc.JettyPubConnectRequest{UUID: []byte(uuid.New().String()), FormPubkey: "source", ToPubKey: target, Addr: "192.0.2.1:5502"}
@@ -147,7 +165,7 @@ func TestToPubKeyConnectDoesNotReconnectOfflineRelayTarget(t *testing.T) {
 	m := pubKeyTestManager(t)
 	client := &pubKeyTestClient{}
 	target := pubKeyTestInfo("target", true, &pubKeyTestClient{})
-	target.Status = "Offline"
+	target.Status = Offline
 	m.jetty["target"] = target
 	m.jetty["direct"] = pubKeyTestInfo("direct", false, client)
 	if err := m.ToPubKeyConnect("target"); err == nil {

@@ -1,3 +1,20 @@
+/*
+   Copyright (C) 2026  X140J
+
+   This program is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU Affero General Public License for more details.
+
+   You should have received a copy of the GNU Affero General Public License
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+*/
+
 package JettyNat
 
 import (
@@ -7,6 +24,7 @@ import (
 	"time"
 
 	"core/jetty_grpc"
+
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -31,7 +49,7 @@ func (m *NatInfoManager) connectionMapSnapshot() (*jetty_grpc.List, []connection
 		}
 		peer.mu.Lock()
 		key, client, via, relayed := peer.PublicKey, peer.grpcClient, peer.relayPubKey, peer.isRelay
-		live := peer.Status == "Online" && (peer.quic.Conn == nil || peer.quic.Conn.Context().Err() == nil)
+		live := peer.Status == Online && (peer.quic.Conn == nil || peer.quic.Conn.Context().Err() == nil)
 		peer.mu.Unlock()
 		if !live || key == "" || key == m.Config.Key.PublicKey {
 			continue
@@ -129,9 +147,8 @@ func (m *NatInfoManager) getConnectionMap(ctx context.Context, req *jetty_grpc.G
 	for i, peer := range branches {
 		allowance := remaining / uint32(len(branches)-i)
 		remaining -= allowance
-		childHops := hops - 1
 		request := &jetty_grpc.GetConnectionMapRequest{
-			RemainingHops: &childHops, NodeBudget: &allowance, Visited: append([]string(nil), visited...),
+			RemainingHops: new(hops - 1), NodeBudget: &allowance, Visited: append([]string(nil), visited...),
 		}
 		workers.Go(func() {
 			childCtx, stop := context.WithTimeout(ctx, 2*time.Second)

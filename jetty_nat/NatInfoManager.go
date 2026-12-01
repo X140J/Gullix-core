@@ -244,7 +244,7 @@ func (m *NatInfoManager) GetAllOnlineConnectionsOrderByName() []*Info {
 	// Status 由 info.mu 保护，不能持 m.mu 读取，否则与心跳协程竞争
 	JettyInfos := make([]*Info, 0, len(all))
 	for _, info := range all {
-		if info.GetStatus() == "Online" {
+		if info.GetStatus() == Online {
 			JettyInfos = append(JettyInfos, info)
 		}
 	}
@@ -298,7 +298,7 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 
 			if info != nil {
 				info.mu.Lock()
-				info.Status = "Offline"
+				info.Status = Offline
 				info.mu.Unlock()
 			}
 
@@ -332,7 +332,7 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 		Addr:        remoteAddr,
 		master:      master,
 		Mod:         mod,
-		Status:      "Handshaking",
+		Status:      Handshaking,
 		connectTime: time.Now(),
 		quic: QuicConnection{
 			Conn:       conn,
@@ -355,15 +355,11 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 	select {
 	case err := <-ch:
 		if err != nil {
-			m.mu.Lock()
-			info.Status = "Offline"
-			m.mu.Unlock()
+			info.SetStatus(Offline)
 			return info, err
 		}
 	case <-time.After(15 * time.Second):
-		m.mu.Lock()
-		info.Status = "Offline"
-		m.mu.Unlock()
+		info.SetStatus(Offline)
 		err = fmt.Errorf("StartControlStream failed: %s", "Timeout")
 		return info, err
 	}
@@ -391,7 +387,7 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 			}
 		})
 	}
-	info.SetStatus("Online")
+	info.SetStatus(Online)
 
 	m.setInfo(info.PublicKey, info)
 	if path != nil && path.ready != nil {
