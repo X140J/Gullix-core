@@ -24,7 +24,6 @@ import (
 	"core/logger"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 )
 
@@ -42,7 +41,7 @@ func (info *Info) verifyRemoteIdentity() error {
 		Code: hex.EncodeToString(challenge),
 	})
 	if err != nil {
-		return fmt.Errorf("身份验证请求失败: %v", err)
+		return fmt.Errorf("身份验证请求失败 (远端=%s): %v", info.GetName(), err)
 	}
 
 	remoteSig := authReq.RemoteSig
@@ -57,7 +56,7 @@ func (info *Info) verifyRemoteIdentity() error {
 
 	// 1) 签名核验：证明对方确实持有该公钥，必须始终通过。
 	if !auth.VerifySignature(remotePubKey, challenge, remoteSig) {
-		return errors.New("签名核对失败！检测到身份伪造")
+		return fmt.Errorf("签名核对失败：无法验证公钥 %s 对挑战码的签名（疑似身份伪造，远端=%s）", remotePubKey, remoteAddr)
 	}
 
 	// 2) 白名单门：未开启白名单或已授权，直接放行。

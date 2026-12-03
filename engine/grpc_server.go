@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime/debug"
 	"sync"
 
 	"core/core_grpc"
@@ -88,7 +89,7 @@ func StartGRPCServer(ctx context.Context, wg *sync.WaitGroup, core *JettyNat.Nat
 	grpcServer := grpc.NewServer(
 		grpc.Creds(creds),
 		grpc.ChainUnaryInterceptor(
-			// RecoveryInterceptor,
+			RecoveryInterceptor,
 			AuthInterceptor,
 		),
 	)
@@ -115,7 +116,8 @@ func StartGRPCServer(ctx context.Context, wg *sync.WaitGroup, core *JettyNat.Nat
 func RecoveryInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.Sugar.Errorf("gRPC 致命崩溃被拦截 [%s]: %v", info.FullMethod, r)
+			// 只记 panic 值无法定位到具体代码行，必须带堆栈。
+			logger.Sugar.Errorf("gRPC 致命崩溃被拦截 [%s]: %v\n%s", info.FullMethod, r, debug.Stack())
 			err = status.Errorf(codes.Internal, "核心引擎内部处理崩溃: %v", r)
 		}
 	}()

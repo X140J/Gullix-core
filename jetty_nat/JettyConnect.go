@@ -74,7 +74,7 @@ func (info *Info) JettyConnect(to string) error {
 	// 否则下面传给 JettyConnect 的将是目标节点而不是本节点
 	if target, ok := NatInfoMgr.GetInfoByName(to); ok {
 		if target.GetStatus() == Online {
-			return fmt.Errorf("已连接同名对象")
+			return fmt.Errorf("目标 %q 已经在线，无需重复连接", to)
 		}
 	}
 
@@ -113,7 +113,7 @@ func sendPackage(addr net.Addr) {
 		WaitNextSecond()
 		_, err := NatInfoMgr.QUICTransport.Conn.WriteTo([]byte("hello"), addr)
 		if err != nil {
-			logger.Sugar.Error(err)
+			logger.Sugar.Warnf("UDP 打洞探测包发送失败 目标=%s: %v", addr, err)
 		}
 	}
 }
@@ -206,7 +206,7 @@ func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey stri
 		cancel()
 		ad, err := net.ResolveUDPAddr("udp", addr)
 		if err != nil {
-			return err
+			return fmt.Errorf("对端回报的地址 %q 无法解析: %w", addr, err)
 		}
 		_, err = m.connectRelayIncoming(requestCtx, ad)
 		if err != nil {
@@ -217,19 +217,19 @@ func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey stri
 		if requestCtx.Err() != nil {
 			return requestCtx.Err()
 		}
-		return errors.New("未找到目标")
+		return fmt.Errorf("公钥发现失败：%s 内没有在线节点回报目标 %s 的地址（目标可能离线或未开启自动连接）", pubKProbe.probeTTL, pubKey)
 	case <-finished:
 		// 最后一个成功结果与完成信号可能同时就绪。
 		select {
 		case addr := <-Addr:
 			ad, err := net.ResolveUDPAddr("udp", addr)
 			if err != nil {
-				return err
+				return fmt.Errorf("对端回报的地址 %q 无法解析: %w", addr, err)
 			}
 			_, err = m.connectRelayIncoming(requestCtx, ad)
 			return err
 		default:
-			return errors.New("未找到目标")
+			return fmt.Errorf("公钥发现失败：没有在线节点认识目标 %s（目标可能离线或未开启自动连接）", pubKey)
 		}
 	}
 }

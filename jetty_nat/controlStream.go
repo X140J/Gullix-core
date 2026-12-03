@@ -41,7 +41,7 @@ func (info *Info) startControlStream(ch chan error) error {
 		go func() {
 			err := info.acceptInfo(ch)
 			if err != nil {
-				logger.Sugar.Errorf("Accept Info err: %s", err)
+				logger.Sugar.Errorf("读取对端节点信息失败 (远端=%s): %v", info.GetName(), err)
 			}
 		}()
 	}
@@ -52,7 +52,7 @@ func (info *Info) startControlStream(ch chan error) error {
 func (info *Info) EstablishControlClient() error {
 	stream, err := info.quic.Conn.OpenStream()
 	if err != nil {
-		logger.Sugar.Error("打开控制流失败:", err)
+		logger.Sugar.Errorf("打开控制流失败 (远端=%s): %v", info.GetName(), err)
 		return err
 	}
 

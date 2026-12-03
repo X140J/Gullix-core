@@ -287,14 +287,17 @@ func (s *CoreGrpcServer) CloseCore(context.Context, *core_grpc.GetAllConnections
 }
 
 func (s *CoreGrpcServer) DirectConnect(c context.Context, r *core_grpc.DirectConnectRequest) (*core_grpc.BaseResponse, error) {
+	if s.coreMgr == nil {
+		return nil, status.Errorf(codes.Unavailable, "核心管理器尚未就绪，请稍候...")
+	}
 	addr, err := net.ResolveUDPAddr("udp", r.Addr)
 	if err != nil {
-		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("Error:%v", err)}, err
+		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("目标地址 %q 无法解析: %v", r.Addr, err)}, err
 	}
 
 	_, err = s.coreMgr.DirectConnect(addr)
 	if err != nil {
-		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("Error:%v", err)}, err
+		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("直连 %s 失败: %v", r.Addr, err)}, err
 	}
 
 	return &core_grpc.BaseResponse{Success: true}, err
@@ -302,7 +305,7 @@ func (s *CoreGrpcServer) DirectConnect(c context.Context, r *core_grpc.DirectCon
 func (s *CoreGrpcServer) JettyConnect(c context.Context, r *core_grpc.JettyConnectRequest) (*core_grpc.BaseResponse, error) {
 	info, ok := s.coreMgr.GetInfoByName(r.From)
 	if !ok {
-		return &core_grpc.BaseResponse{Success: false}, errors.New("未找到接应对象")
+		return &core_grpc.BaseResponse{Success: false, Message: fmt.Sprintf("未找到接应节点 %q（该节点不在当前连接列表中）", r.From)}, errors.New("未找到接应对象")
 	}
 	err := info.JettyConnect(r.Target)
 	if err != nil {

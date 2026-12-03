@@ -20,6 +20,7 @@ package JettyNat
 import (
 	"context"
 	"core/logger"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -120,13 +121,12 @@ func (m *NatInfoManager) GetInfoByName(name string) (*Info, bool) {
 func (m *NatInfoManager) DirectConnect(addr net.Addr) (*Info, error) {
 	conn, err := DirectConnect(context.Background(), addr)
 	if err != nil {
-		logger.Sugar.Warnf("连接 %s 失败: %s", addr.String(), err)
 		return nil, err
 	}
 
 	info, err := m.Register(conn, 1, nil)
 	if err != nil {
-		logger.Sugar.Error(err)
+		logger.Sugar.Errorf("直连注册失败 (目标=%s): %v", addr, err)
 		return nil, err
 	}
 
@@ -186,8 +186,19 @@ func DirectConnect(ctx context.Context, targetAddr net.Addr) (*quic.Conn, error)
 		NatInfoMgr.Config.QuicConfig,
 	)
 	if err != nil {
-		logger.Sugar.Warnf("连接 %s 失败: %s", targetAddr, err)
-		return nil, err
+		// "timeout: no recent network activity" 是裸错，用户看不出是握手超时还是空闲超时，
+		// 这里按 quic-go 的错误类型翻译成可操作的原因。
+		reason := "目标未响应或 UDP 端口不可达"
+		var hsErr *quic.HandshakeTimeoutError
+		var idleErr *quic.IdleTimeoutError
+		switch {
+		case errors.As(err, &hsErr):
+			reason = "QUIC 握手超时：对端未在超时内完成握手（通常是对端未监听、端口被防火墙拦截或地址不可达）"
+		case errors.As(err, &idleErr):
+			reason = "连接空闲超时：握手后长时间无网络活动（对端可能掉线）"
+		}
+		logger.Sugar.Warnf("QUIC 拨号失败 目标=%s：%s（原因: %v）", targetAddr, reason, err)
+		return nil, fmt.Errorf("%s: %w", reason, err)
 	}
 
 	return conn, nil
@@ -294,18 +305,22 @@ func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info 
 func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *relayPath) (info *Info, err error) {
 	defer func() {
 		if err != nil {
-			logger.Sugar.Error("已拒绝连接: ", err)
+			// 这里记录了拒绝的完整原因：握手/鉴权/审批/超时都在 err 里，日志不再只有一句"已拒绝连接"。
+			remote := "未知"
+			if conn != nil {
+				remote = conn.RemoteAddr().String()
+			}
+			logger.Sugar.Errorf("已拒绝连接 (远端=%s): %v", remote, err)
 
 			if info != nil {
-				info.mu.Lock()
-				info.Status = Offline
-				info.mu.Unlock()
+				info.SetStatus(Offline)
 			}
 
 			if conn != nil {
-				err := conn.CloseWithError(400, err.Error())
+				// 把具体原因回传给对端，避免对端只看到 "Registration Failed"。
+				err := conn.CloseWithError(400, "Registration Failed: "+err.Error())
 				if err != nil {
-					logger.Sugar.Warnf("CloseErr: %s", err)
+					logger.Sugar.Warnf("关闭被拒绝的连接 %s 失败: %v", remote, err)
 					return
 				}
 			}
@@ -348,8 +363,8 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 	ch := make(chan error, 1)
 	err = info.startControlStream(ch)
 	if err != nil {
-		logger.Sugar.Error("StartControlStream failed:", err)
-		return info, err
+		logger.Sugar.Errorf("控制流建立失败 (远端=%s): %v", remoteID, err)
+		return info, fmt.Errorf("控制流建立失败 (远端=%s): %w", remoteID, err)
 	}
 
 	select {
@@ -360,7 +375,7 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 		}
 	case <-time.After(15 * time.Second):
 		info.SetStatus(Offline)
-		err = fmt.Errorf("StartControlStream failed: %s", "Timeout")
+		err = fmt.Errorf("连接 %s 超时：15 秒内未完成控制流与对端节点信息交换（对端可能拒绝、离线或控制流未就绪）", remoteID)
 		return info, err
 	}
 
@@ -397,14 +412,14 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 		}
 	}
 
-	logger.Sugar.Infof("Connect 已接收连接: %s", info.Name)
+	logger.Sugar.Infof("已接收连接: %s（远端=%s）", info.Name, info.Addr)
 	go info.watchConn(conn)
 	SendNewConnectCh(info)
 
 	go func() {
 		his := ExtractToHistory(info)
 		if err := his.SaveHistoryToTmpJSON(); err != nil {
-			logger.Sugar.Error(err)
+			logger.Sugar.Errorf("保存连接历史失败: %v", err)
 		}
 	}()
 

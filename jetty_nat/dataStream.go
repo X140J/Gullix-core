@@ -36,11 +36,26 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 	for {
 		stream, err := info.quic.Conn.AcceptStream(context.Background())
 		if err != nil {
-			if err == io.EOF {
-				logger.Sugar.Infof("QUIC 接受流已退出")
-				return
+			var appErr *quic.ApplicationError
+			var idleErr *quic.IdleTimeoutError
+			var resetErr *quic.StatelessResetError
+			switch {
+			case errors.Is(err, io.EOF):
+				logger.Sugar.Infof("QUIC 接受流已退出（连接正常结束）")
+			case errors.As(err, &appErr):
+				// APPLICATION_ERROR 是双方主动关闭连接的正常路径，不应报 WARN 制造误判。
+				who := "本地"
+				if appErr.Remote {
+					who = "对端"
+				}
+				logger.Sugar.Infof("QUIC 接受流已结束：%s主动关闭连接 (错误码=%d)", who, appErr.ErrorCode)
+			case errors.As(err, &idleErr):
+				logger.Sugar.Warnf("QUIC 接受流超时：连接空闲超时未收到心跳，%s 可能已掉线", info.GetName())
+			case errors.As(err, &resetErr):
+				logger.Sugar.Warnf("QUIC 接受流中断：收到无状态重置，%s 可能已重启或链路丢包严重", info.GetName())
+			default:
+				logger.Sugar.Warnf("QUIC 接受流失败 (远端=%s): %v", info.GetName(), err)
 			}
-			logger.Sugar.Warnf("QUIC 接受流失败: %s", err)
 			return
 		}
 
@@ -76,7 +91,7 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 						time.Sleep(100 * time.Millisecond)
 						err := info.EstablishControlClient()
 						if err != nil {
-							logger.Sugar.Error("被动端反向建立 Client 失败: ", err)
+							logger.Sugar.Errorf("被动端反向建立 gRPC 客户端失败 (远端=%s): %v", info.GetName(), err)
 							ch1 <- err
 							return
 						}
@@ -84,7 +99,7 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 						go func() {
 							err := info.acceptInfo(ch1)
 							if err != nil {
-								logger.Sugar.Errorf("Accept Info err: %s", err)
+								logger.Sugar.Errorf("读取对端节点信息失败 (远端=%s): %v", info.GetName(), err)
 							}
 						}()
 					}()

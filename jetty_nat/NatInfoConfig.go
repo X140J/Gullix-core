@@ -42,7 +42,7 @@ func (m *NatInfoManager) init() error {
 
 	name := cfg.Common.Name
 	if name == "null" || name == "" {
-		return errors.New("用户名称为空！")
+		return errors.New("节点名称为空：请在 config/core.ini 的 [Common] 中配置 Name（且不能为字面量 null）")
 	}
 
 	UDPAddr, err := net.ResolveUDPAddr("udp", "0.0.0.0:"+listenPort)

@@ -333,12 +333,12 @@ func (j *jettyControlServer) JettyPubConnect(c context.Context, r *jetty_grpc.Je
 		}
 
 	case <-ctx.Done():
-		return nil, errors.New("未找到目标")
+		return nil, fmt.Errorf("公钥发现失败：没有在线节点认识目标 %s（请求方=%s）", r.ToPubKey, r.FormPubkey)
 	case <-c.Done():
-		return nil, errors.New(fmt.Sprintf("已停止"))
+		return nil, errors.New("本节点正在停止服务，已取消公钥发现请求")
 	}
 
-	return nil, errors.New(fmt.Sprintf("未找到目标"))
+	return nil, fmt.Errorf("公钥发现失败：没有在线节点回报目标 %s 的地址", r.ToPubKey)
 }
 
 func isNonPublicIP(ip net.IP) bool {

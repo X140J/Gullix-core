@@ -20,6 +20,7 @@ package engine
 import (
 	"context"
 	"core/core_grpc"
+	"core/logger"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -32,7 +33,9 @@ func (s *CoreGrpcServer) Connect(ctx context.Context, request *core_grpc.Connect
 		return nil, status.Error(codes.InvalidArgument, "连接目标不能为空")
 	}
 	if err := s.coreMgr.Connect(ctx, request.Target); err != nil {
-		return nil, err
+		// 把目标带回错误里：UI 只拿到 desc 时也能确定是哪一条连接失败、失败在哪一步。
+		logger.Sugar.Warnf("gRPC 连接请求失败 目标=%s: %v", request.Target, err)
+		return nil, status.Errorf(codes.Unavailable, "连接 %s 失败: %v", request.Target, err)
 	}
 	return &core_grpc.BaseResponse{Success: true, Message: "连接成功"}, nil
 }

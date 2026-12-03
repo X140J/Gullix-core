@@ -48,13 +48,12 @@ func HandleQuicListener(ctx context.Context, ls *quic.Listener) {
 		}
 
 		go func(c *quic.Conn) {
+			remote := c.RemoteAddr().String()
 			_, err := NatInfoMgr.Register(c, 0, nil)
 			if err != nil {
-				logger.Sugar.Errorf("节点接入失败: %v", err)
-				err := c.CloseWithError(500, "Registration Failed")
-				if err != nil {
-					logger.Sugar.Warnf("CloseErr: %s", err)
-				}
+				// register 失败时已经用 400 + 具体原因关闭了该 QUIC 连接，这里只补充远端地址后记录，
+				// 不再重复 CloseWithError(500)，否则只会多出一条 "connection already closed" 噪声。
+				logger.Sugar.Errorf("节点接入失败 (远端=%s): %v", remote, err)
 			}
 		}(conn)
 	}

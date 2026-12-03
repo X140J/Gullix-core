@@ -191,13 +191,8 @@ func (info *Info) SetDelay(t time.Duration) {
 }
 
 func (info *Info) checkInfo() (err error) {
-	err = info.verifyRemoteIdentity()
-	if err != nil {
-		logger.Sugar.Error(err)
-		return err
-	}
-
-	return nil
+	// 错误由 register 的 defer 统一带上远端地址记录，这里不再重复打印。
+	return info.verifyRemoteIdentity()
 }
 
 func (info *Info) acceptInfo(ch chan error) (err error) {
