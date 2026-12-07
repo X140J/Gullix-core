@@ -1,4 +1,4 @@
-//go:build !windows && !linux
+//go:build !windows && !linux && !darwin
 
 /*
    Copyright (C) 2026  X140J
@@ -24,7 +24,7 @@ import (
 	"fmt"
 )
 
-func OpenTun(ctx context.Context, name string, virtualIP string) (interface{}, error) {
+func OpenTun(ctx context.Context, name string, virtualIP string, cidr string) (Device, error) {
 	//todo:多系统适配
-	return nil, fmt.Errorf("当前 系统 节点尚未适配 TUN 虚拟网卡模式，请走普通端口转发")
+	return nil, fmt.Errorf("当前系统节点尚未适配 TUN 虚拟网卡模式，请走普通端口转发")
 }
