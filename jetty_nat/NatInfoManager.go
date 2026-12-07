@@ -20,6 +20,7 @@ package JettyNat
 import (
 	"context"
 	"core/logger"
+	"core/version"
 	"errors"
 	"fmt"
 	"net"
@@ -54,20 +55,21 @@ func CreatManager(config *AppConfig) (*NatInfoManager, error) {
 		return nil, err
 	}
 	var m = &NatInfoManager{
+		Version:       version.Version(),
 		Config:        config,
 		jetty:         make(map[string]*Info),
-		ForwardServer: make(map[string]*ForwardServer),
-		TunIPPool:     []*IPPool{},
+		forwardServer: make(map[string]*ForwardServer),
+		tunIPPool:     []*IPPool{},
 	}
 	previous := GetManager()
 	SetManager(m)
 	err := m.init()
 	if err != nil {
-		if m.Cancel != nil {
-			m.Cancel()
+		if m.cancel != nil {
+			m.cancel()
 		}
-		if m.QUICTransport != nil {
-			_ = m.QUICTransport.Close()
+		if m.quicTransport != nil {
+			_ = m.quicTransport.Close()
 		}
 		SetManager(previous)
 		return nil, err
@@ -76,22 +78,35 @@ func CreatManager(config *AppConfig) (*NatInfoManager, error) {
 	return m, nil
 }
 
+// NewManager 构造一个尚未启动网络的管理器：只填入版本、配置与上下文。
+// 供测试或只读调用方使用；生产路径必须用 CreatManager，它会在校验配置后
+// 完成初始化并开始监听 UDP 端口。
+func NewManager(ctx context.Context, config *AppConfig) *NatInfoManager {
+	return &NatInfoManager{
+		Version: version.Version(),
+		Config:  config,
+		ctx:     ctx,
+	}
+}
+
 type NatInfoManager struct {
-	QUICTransport *quic.Transport
+	Version string
+
+	quicTransport *quic.Transport
 	Config        *AppConfig
 
 	jetty map[string]*Info
 
-	ForwardServer map[string]*ForwardServer
-	TunIPPool     []*IPPool
+	forwardServer map[string]*ForwardServer
+	tunIPPool     []*IPPool
 	OccupiedIP    []*net.IPNet
 	CurrentSpeed  CurrentSpeed
 
 	networkMu sync.RWMutex
 	network   NetworkDiagnostic
 
-	Cancel context.CancelFunc
-	Ctx    context.Context
+	cancel context.CancelFunc
+	ctx    context.Context
 
 	mu    sync.Mutex
 	tunMu sync.Mutex
@@ -99,6 +114,16 @@ type NatInfoManager struct {
 	relayMu       sync.Mutex
 	relayIngress  map[string]*relayPath
 	relaySessions map[*Forward]relaySession
+}
+
+// Stop 取消核心上下文并关闭 QUIC 传输层，可重复调用。
+func (m *NatInfoManager) Stop() {
+	if m.cancel != nil {
+		m.cancel()
+	}
+	if m.quicTransport != nil {
+		_ = m.quicTransport.Close()
+	}
 }
 
 func (m *NatInfoManager) GetInfoByName(name string) (*Info, bool) {
@@ -177,7 +202,7 @@ func (m *NatInfoManager) CloseAllForwards() {
 }
 
 func DirectConnect(ctx context.Context, targetAddr net.Addr) (*quic.Conn, error) {
-	pc := NatInfoMgr.QUICTransport
+	pc := NatInfoMgr.quicTransport
 
 	conn, err := pc.Dial(
 		ctx,
@@ -328,7 +353,7 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 		}
 	}()
 
-	ctx, cancel := context.WithCancel(m.Ctx)
+	ctx, cancel := context.WithCancel(m.ctx)
 	defer func() {
 		if err != nil {
 			cancel()
@@ -436,7 +461,7 @@ func (m *NatInfoManager) GetInfoByPubKey(pubKey string) (*Info, bool) {
 func (m *NatInfoManager) AddIPPool(pool *IPPool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.TunIPPool = append(m.TunIPPool, pool)
+	m.tunIPPool = append(m.tunIPPool, pool)
 }
 
 func (m *NatInfoManager) AddOccupiedIP(ctx context.Context, ipNet *net.IPNet) {

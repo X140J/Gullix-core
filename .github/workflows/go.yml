@@ -43,6 +43,9 @@ jobs:
       - name: go test
         run: go test ./... -count=1 -timeout 10m
 
+      - name: 版本脚本测试
+        run: bash scripts/version_test.sh
+
   build:
     name: 交叉构建 ${{ matrix.goos }}/${{ matrix.goarch }}
     needs: verify

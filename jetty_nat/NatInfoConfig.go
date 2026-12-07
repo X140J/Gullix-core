@@ -30,7 +30,7 @@ import (
 )
 
 func (m *NatInfoManager) init() error {
-	m.Ctx, m.Cancel = context.WithCancel(context.Background())
+	m.ctx, m.cancel = context.WithCancel(context.Background())
 	tlsConf, err := GenTLSConfig()
 	if err != nil {
 		return err
@@ -49,7 +49,7 @@ func (m *NatInfoManager) init() error {
 	if err != nil {
 		return err
 	}
-	pc, err := getUDPConn(UDPAddr, m.Ctx)
+	pc, err := getUDPConn(UDPAddr, m.ctx)
 	if err != nil {
 		return err
 	}
@@ -59,12 +59,12 @@ func (m *NatInfoManager) init() error {
 		Conn: monitorConn,
 	}
 
-	m.QUICTransport = transport
+	m.quicTransport = transport
 	listener, err := transport.Listen(cfg.TlsConfig, cfg.QuicConfig)
 	if err != nil {
 		return err
 	}
-	go HandleQuicListener(m.Ctx, listener)
+	go HandleQuicListener(m.ctx, listener)
 
 	if cfg.Forward.On {
 		rules, err := loadForwardRules(cfg.Forward.ForwardPath)
@@ -72,7 +72,7 @@ func (m *NatInfoManager) init() error {
 			return err
 		}
 		m.mu.Lock()
-		m.ForwardServer = rules
+		m.forwardServer = rules
 		m.mu.Unlock()
 		logger.Sugar.Infof("核心启动: 恢复了 %d 条转发规则", len(rules))
 	}
@@ -83,7 +83,7 @@ func (m *NatInfoManager) init() error {
 		defer ticker.Stop()
 		for {
 			select {
-			case <-m.Ctx.Done():
+			case <-m.ctx.Done():
 				m.CloseAllForwards()
 				m.CloseAllConnection()
 				return
@@ -100,7 +100,7 @@ func (m *NatInfoManager) init() error {
 	if cfg.Lighthouse.AutoConnect {
 		go func() {
 			targets := append([]string{cfg.Lighthouse.Addr}, LoadAutoConnKeys(autoConnPath)...)
-			autoConnectTargets(m.Ctx, targets, m.DirectConnect, m.ToPubKeyConnect)
+			autoConnectTargets(m.ctx, targets, m.DirectConnect, m.ToPubKeyConnect)
 		}()
 	}
 
@@ -108,7 +108,7 @@ func (m *NatInfoManager) init() error {
 }
 
 func (m *NatInfoManager) AutoConnectTargets() {
-	autoConnectTargets(m.Ctx, LoadAutoConnKeys(autoConnPath), m.DirectConnect, m.ToPubKeyConnect)
+	autoConnectTargets(m.ctx, LoadAutoConnKeys(autoConnPath), m.DirectConnect, m.ToPubKeyConnect)
 }
 
 // getUDPConn 开启一个UDPConn

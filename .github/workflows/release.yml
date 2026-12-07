@@ -1,0 +1,239 @@
+# 每次推送都产出一个自己的版本号：
+#
+#   推送 main        -> v<Base>-dev.<运行号>+g<提交号>   （GitHub 预发行版）
+#   推送 v* 标签     -> 标签名即版本号                      （正式发行版）
+#
+# 版本规则只有一份实现：scripts/version.sh（本地也用同一个脚本查询）。
+# 说明文档：docs/versioning.md
+name: Release
+
+on:
+  push:
+    branches: [main]
+    # v* 是常规标签；[0-9]* 让 0.26.12aw 这类快照标签也能触发。
+    tags: ["v*", "[0-9]*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      asset: ${{ steps.resolve.outputs.asset }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      snapshot: ${{ steps.resolve.outputs.snapshot }}
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 需要完整历史：版本号要靠提交数与标签推算。
+          fetch-depth: 0
+      - name: Resolve version
+        id: resolve
+        run: bash scripts/version.sh ci >> "$GITHUB_OUTPUT"
+      - name: Summary
+        run: |
+          {
+            echo "### ${{ steps.resolve.outputs.version }}"
+            echo
+            echo "| 项目 | 值 |"
+            echo "| --- | --- |"
+            echo "| 版本 | \`${{ steps.resolve.outputs.version }}\` |"
+            echo "| 标签 | \`${{ steps.resolve.outputs.tag }}\` |"
+            echo "| 提交 | \`${{ steps.resolve.outputs.sha }}\` |"
+            echo "| 预发行 | ${{ steps.resolve.outputs.prerelease }} |"
+            echo "| 快照 | ${{ steps.resolve.outputs.snapshot }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build ${{ matrix.target }} (${{ needs.version.outputs.version }})
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-amd64
+            goos: linux
+            goarch: amd64
+            goarm: ""
+            ext: ""
+          - target: linux-armv7
+            goos: linux
+            goarch: arm
+            goarm: "7"
+            ext: ""
+          - target: windows-amd64
+            goos: windows
+            goarch: amd64
+            goarm: ""
+            ext: ".exe"
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SHA: ${{ needs.version.outputs.sha }}
+      ASSET: ${{ needs.version.outputs.asset }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: Test (linux/amd64)
+        if: matrix.target == 'linux-amd64'
+        run: go vet ./... && go test ./...
+
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          go build -trimpath -buildvcs=true \
+            -ldflags "-s -w -X core/version.version=${VERSION} -X core/version.commit=${SHA} -X core/version.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -o "dist/gullix-core${{ matrix.ext }}" .
+
+      - name: Verify injected version
+        if: matrix.target == 'linux-amd64'
+        run: |
+          got=$(./dist/gullix-core --version)
+          echo "$got"
+          case "$got" in
+            *"${VERSION}"*) ;;
+            *) echo "版本注入失败：期望包含 ${VERSION}，实际 $got" >&2; exit 1 ;;
+          esac
+          case "$got" in
+            *"commit ${SHA}"*) ;;
+            *) echo "提交号注入失败：期望包含 ${SHA}" >&2; exit 1 ;;
+          esac
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          name="gullix-core-${ASSET}-${{ matrix.target }}"
+          stage="pkg/${name}"
+          mkdir -p "$stage"
+          cp "dist/gullix-core${{ matrix.ext }}" "$stage/"
+          cp config/core.ini.example LICENSE "$stage/"
+          if [ "${{ matrix.target }}" = "windows-amd64" ] && [ -f wintun.dll ]; then
+            cp wintun.dll "$stage/"
+          fi
+          {
+            echo "Version: ${VERSION}"
+            echo "Commit: ${SHA}"
+            echo "BuildTimeUTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Go: $(go version)"
+            echo "Target: ${{ matrix.target }}"
+          } > "$stage/BUILD_INFO.txt"
+          if [ "${{ matrix.target }}" = "windows-amd64" ]; then
+            (cd pkg && python3 -m zipfile -c "${name}.zip" "$name")
+          else
+            (cd pkg && tar -czf "${name}.tar.gz" "$name")
+          fi
+          ls -l pkg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gullix-core-${{ needs.version.outputs.asset }}-${{ matrix.target }}
+          path: |
+            pkg/*.tar.gz
+            pkg/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish ${{ needs.version.outputs.version }}
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum ./*.tar.gz ./*.zip > checksums.sha256
+          cat checksums.sha256
+
+      - name: Release notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          SHA: ${{ needs.version.outputs.sha }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          SNAPSHOT: ${{ needs.version.outputs.snapshot }}
+        run: |
+          set -euo pipefail
+          kind="正式版（标签）"
+          if [ "$SNAPSHOT" = "true" ]; then
+            kind="快照版（标签）"
+          elif [ "$PRERELEASE" = "true" ]; then
+            kind="开发版（main 推送）"
+          fi
+          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-dev.*' 2>/dev/null || true)
+          range="HEAD"
+          if [ -n "$last" ]; then
+            range="${last}..HEAD"
+          fi
+          {
+            echo "## ${VERSION}"
+            echo
+            echo "| 项目 | 值 |"
+            echo "| --- | --- |"
+            echo "| 版本 | \`${VERSION}\` |"
+            echo "| 提交 | \`${SHA}\` |"
+            echo "| 构建 | $(date -u +%Y-%m-%dT%H:%M:%SZ) |"
+            echo "| 类型 | ${kind} |"
+            echo
+            echo "### 自 ${last:-仓库起点} 以来的提交"
+            echo
+            echo '```'
+            git log --oneline --no-decorate -n 100 "$range"
+            echo '```'
+            echo
+            echo "### SHA-256"
+            echo
+            echo '```'
+            cat dist/checksums.sha256
+            echo '```'
+            echo
+            echo "安装包内附 \`core.ini.example\`；\`gullix-core --version\` 可查看版本号。"
+          } > notes.md
+          cat notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # 重跑同一次推送：覆盖资产，不改标题与说明。
+            gh release upload "$TAG" dist/* --clobber
+            exit 0
+          fi
+          args=(--title "$VERSION" --notes-file notes.md --target "${{ github.sha }}")
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" dist/* "${args[@]}"

@@ -21,18 +21,19 @@ import (
 	"context"
 	"core/core_grpc"
 	JettyNat "core/jetty_nat"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/test/bufconn"
 	"net"
 	"strings"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/test/bufconn"
 )
 
 func TestConnectRPCUsesUnifiedManager(t *testing.T) {
 	key := strings.Repeat("ab", 32)
-	manager := &JettyNat.NatInfoManager{Ctx: context.Background(), Config: &JettyNat.AppConfig{Key: JettyNat.KeyConfig{PublicKey: key}}}
+	manager := JettyNat.NewManager(context.Background(), &JettyNat.AppConfig{Key: JettyNat.KeyConfig{PublicKey: key}})
 	lis := bufconn.Listen(1024 * 1024)
 	defer lis.Close()
 	server := grpc.NewServer()

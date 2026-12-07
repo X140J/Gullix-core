@@ -103,24 +103,24 @@ func (m *NatInfoManager) SetNewForward(IP string, Proto string, notice string, P
 	}
 
 	m.mu.Lock()
-	if m.ForwardServer == nil {
-		m.ForwardServer = make(map[string]*ForwardServer)
+	if m.forwardServer == nil {
+		m.forwardServer = make(map[string]*ForwardServer)
 	}
 
-	if len(m.ForwardServer)+len(pendingServers) > MaxForward {
+	if len(m.forwardServer)+len(pendingServers) > MaxForward {
 		m.mu.Unlock()
-		return fmt.Errorf("系统保护：最多仅支持 %d 个并发端口转发，已达上限 (当前: %d, 欲增加: %d)", MaxForward, len(m.ForwardServer), len(pendingServers))
+		return fmt.Errorf("系统保护：最多仅支持 %d 个并发端口转发，已达上限 (当前: %d, 欲增加: %d)", MaxForward, len(m.forwardServer), len(pendingServers))
 	}
 
 	for _, f := range pendingServers {
-		if _, ok := m.ForwardServer[f.Name]; ok {
+		if _, ok := m.forwardServer[f.Name]; ok {
 			m.mu.Unlock()
 			return fmt.Errorf("已存在相同转发服务: %s", f.LAddr)
 		}
 	}
 
 	for _, f := range pendingServers {
-		m.ForwardServer[f.Name] = f
+		m.forwardServer[f.Name] = f
 	}
 	m.mu.Unlock()
 
@@ -130,7 +130,7 @@ func (m *NatInfoManager) SetNewForward(IP string, Proto string, notice string, P
 // storeForwardServer 每次配置变动时，将当前最新的转发规则全量覆写到本地
 func (m *NatInfoManager) storeForwardServer() error {
 	m.mu.Lock()
-	data, err := json.MarshalIndent(m.ForwardServer, "", "  ")
+	data, err := json.MarshalIndent(m.forwardServer, "", "  ")
 	m.mu.Unlock()
 	if err != nil {
 		return err
@@ -141,8 +141,8 @@ func (m *NatInfoManager) storeForwardServer() error {
 
 func (m *NatInfoManager) GetMyForwardServers() []*ForwardServer {
 	m.mu.Lock()
-	ForwardServers := make([]*ForwardServer, 0, len(m.ForwardServer))
-	for _, v := range m.ForwardServer {
+	ForwardServers := make([]*ForwardServer, 0, len(m.forwardServer))
+	for _, v := range m.forwardServer {
 		ForwardServers = append(ForwardServers, v)
 	}
 	m.mu.Unlock()
@@ -207,7 +207,7 @@ func (m *NatInfoManager) GetForwardServerByLAddrProto(LAddr string, Proto string
 func (m *NatInfoManager) GetForwardServerByName(name string) (*ForwardServer, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	f, ok := m.ForwardServer[name]
+	f, ok := m.forwardServer[name]
 	return f, ok
 }
 
@@ -241,9 +241,9 @@ func (m *NatInfoManager) DeleteForwardServerByIPProtoPorts(IP string, Proto stri
 	}
 
 	m.mu.Lock()
-	if m.ForwardServer != nil {
+	if m.forwardServer != nil {
 		for _, name := range namesToDelete {
-			delete(m.ForwardServer, name)
+			delete(m.forwardServer, name)
 		}
 	}
 	m.mu.Unlock()
@@ -269,9 +269,9 @@ func (m *NatInfoManager) DeleteForwardServerByName(name ...string) error {
 	}
 
 	m.mu.Lock()
-	if m.ForwardServer != nil {
+	if m.forwardServer != nil {
 		for _, v := range namesToDelete {
-			delete(m.ForwardServer, v)
+			delete(m.forwardServer, v)
 		}
 	}
 	m.mu.Unlock()

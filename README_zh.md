@@ -440,18 +440,15 @@ go test -race ./jetty_nat/... ./engine/... ./tui/...
 CI 在每次向 `main` 推送或提交 PR 时执行构建与测试
 （`.github/workflows/go.yml`）。
 
-发布工程位于 `scripts/`：
+每次向 `main` 推送都会得到一个独立版本号（`v<Base>-dev.<运行号>+g<提交号>`）
+并自动发布预发行版；推送 `v1.2.3` 这类标签发布正式版，推送 `v0.26.12aw` 这类
+标签发布快照版（同样标记为预发行）。版本号由 `scripts/version.sh` 统一推导，
+再通过 `-ldflags` 注入二进制，因此 `gullix-core --version`、启动日志与 TUI
+状态栏显示的都是同一个值。完整规则、快照发布与产物命名见
+[docs/versioning.md](docs/versioning.md)。
 
-```bat
-scripts\build.bat                 :: 测试 + 交叉编译 + 校验和
-scripts\build.bat 1.2.3 --dry-run
-scripts\version.bat bump patch
-scripts\publish.bat 1.2.3
-```
-
-版本使用 SemVer，优先级为命令行参数、`GULLIX_VERSION`、`VERSION`、
-`git describe`。发布产物覆盖 `linux-amd64`、`linux-armv7`、`windows-amd64`，
-并附带 SHA-256 校验和。完整说明见 [docs/RELEASE.md](docs/RELEASE.md)。
+本地打包流水线（`scripts/build.bat`、`version.bat`、`publish.bat`）仍在
+`scripts/` 中，但它们不在版本库内，正式发布请使用 CI。
 
 ## 安全须知
 
@@ -476,7 +473,7 @@ scripts\publish.bat 1.2.3
 | --- | --- |
 | [docs/initialization.md](docs/initialization.md) | 初始化/恢复设计、配置错误契约、当前兼容边界 |
 | [docs/network-diagnostics.md](docs/network-diagnostics.md) | STUN/RFC 5780 实现、状态机、测量边界、验证命令 |
-| [docs/RELEASE.md](docs/RELEASE.md) | 构建、版本管理、安装器、发布与排错 |
+| [docs/versioning.md](docs/versioning.md) | 版本号规则、GitHub 发布流程、产物命名 |
 | [config/core.ini.example](config/core.ini.example) | 带注释的配置模板 |
 
 ## 许可证

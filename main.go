@@ -22,6 +22,7 @@ import (
 	JettyNat "core/jetty_nat"
 	"core/load"
 	"core/logger"
+	"core/version"
 	"fmt"
 	"os"
 	"os/signal"
@@ -29,7 +30,14 @@ import (
 )
 
 func main() {
+	// 版本查询必须在初始化日志/配置之前返回：它要能在没有 config/ 的机器上运行。
+	// 用法：gullix-core --version
+	if version.PrintIfRequested(os.Args[1:]) {
+		return
+	}
+
 	logger.InitLogger("logs/core.log", true)
+	logger.Sugar.Infof("核心启动: %s", version.Full())
 	err := run()
 	if err != nil {
 		logger.Sugar.Errorf("核心启动或运行失败: %v", err)
@@ -47,10 +55,7 @@ func run() (err error) {
 			err = fmt.Errorf("核心引擎发生致命崩溃 (Panic): %v", r)
 		}
 		if m := JettyNat.GetManager(); m != nil {
-			m.Cancel()
-			if m.QUICTransport != nil {
-				_ = m.QUICTransport.Close()
-			}
+			m.Stop()
 		}
 		logger.Sugar.Info("核心引擎已停止")
 	}()
@@ -76,7 +81,7 @@ func run() (err error) {
 	// 通过 GetManager 读取，避免与启动流程并发读写全局变量
 	if m := JettyNat.GetManager(); m != nil {
 		m.CloseAllConnection()
-		m.Cancel()
+		m.Stop()
 	}
 	wg.Wait()
 	return nil

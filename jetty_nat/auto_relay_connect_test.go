@@ -106,7 +106,7 @@ func TestAutoRelayConnectPublicPath(t *testing.T) {
 			forward.relayIngress.ready <- peer
 			return &jetty_grpc.BaseRespown{Success: true}, nil
 		}
-		m.jetty[key] = &Info{PublicKey: key, Status: Online, grpcClient: client, ctx: m.Ctx, Forwards: make(map[string]*Forward)}
+		m.jetty[key] = &Info{PublicKey: key, Status: Online, grpcClient: client, ctx: m.ctx, Forwards: make(map[string]*Forward)}
 	}
 	if err := m.AutoRelayConnect(target); err != nil {
 		t.Fatal(err)

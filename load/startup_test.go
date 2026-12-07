@@ -94,10 +94,7 @@ func TestLoadGeneratesMissingKeyAndStarts(t *testing.T) {
 	t.Cleanup(func() {
 		cancel()
 		if manager != nil {
-			manager.Cancel()
-			if manager.QUICTransport != nil {
-				_ = manager.QUICTransport.Close()
-			}
+			manager.Stop()
 		}
 		if wg != nil {
 			done := make(chan struct{})
@@ -155,10 +152,7 @@ func TestLoadReturnsGRPCBindFailureAndClosesUDP(t *testing.T) {
 	if err == nil {
 		cancel()
 		if m := JettyNat.GetManager(); m != nil {
-			m.Cancel()
-			if m.QUICTransport != nil {
-				m.QUICTransport.Close()
-			}
+			m.Stop()
 		}
 		if wg != nil {
 			wg.Wait()
@@ -196,10 +190,7 @@ func TestLoadStartsAndStops(t *testing.T) {
 	conn.Close()
 	cancel()
 	if m := JettyNat.GetManager(); m != nil {
-		m.Cancel()
-		if m.QUICTransport != nil {
-			m.QUICTransport.Close()
-		}
+		m.Stop()
 	}
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()

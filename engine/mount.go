@@ -280,7 +280,7 @@ func (s *CoreGrpcServer) CloseCore(context.Context, *core_grpc.GetAllConnections
 	// 这里改为真正触发取消，释放 QUIC 监听与所有连接。
 	go func() {
 		logger.Sugar.Info("收到 gRPC 关闭指令，正在释放核心资源...")
-		s.coreMgr.Cancel()
+		s.coreMgr.Stop()
 	}()
 
 	return &core_grpc.BaseResponse{Success: true}, nil

@@ -60,7 +60,7 @@ func pubKeyTestManager(t *testing.T) *NatInfoManager {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	previous := GetManager()
-	m := &NatInfoManager{Ctx: context.Background(), Config: &AppConfig{}, jetty: make(map[string]*Info)}
+	m := &NatInfoManager{ctx: context.Background(), Config: &AppConfig{}, jetty: make(map[string]*Info)}
 	SetManager(m)
 	t.Cleanup(func() { SetManager(previous) })
 	return m

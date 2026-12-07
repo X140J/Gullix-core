@@ -111,7 +111,7 @@ func sendPackage(addr net.Addr) {
 	for i < 5 {
 		i++
 		WaitNextSecond()
-		_, err := NatInfoMgr.QUICTransport.Conn.WriteTo([]byte("hello"), addr)
+		_, err := NatInfoMgr.quicTransport.Conn.WriteTo([]byte("hello"), addr)
 		if err != nil {
 			logger.Sugar.Warnf("UDP 打洞探测包发送失败 目标=%s: %v", addr, err)
 		}
@@ -138,13 +138,13 @@ func (m *NatInfoManager) RelayConnect(toPubkey string, relayPubkey string) error
 			return errors.New("查找中继出错")
 		}
 	}
-	ctx, cancel := context.WithTimeout(m.Ctx, relayConnectTimeout)
+	ctx, cancel := context.WithTimeout(m.ctx, relayConnectTimeout)
 	defer cancel()
 	return m.connectThroughRelay(ctx, toPubkey, relayInfo, false)
 }
 
 func (m *NatInfoManager) ToPubKeyConnect(pubKey string) error {
-	return m.toPubKeyConnect(m.Ctx, pubKey)
+	return m.toPubKeyConnect(m.ctx, pubKey)
 }
 
 func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey string) error {

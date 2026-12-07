@@ -467,19 +467,15 @@ go test -race ./jetty_nat/... ./engine/... ./tui/...
 CI runs build and tests on every push and pull request to `main`
 (`.github/workflows/go.yml`).
 
-Release engineering lives in `scripts/`:
-
-```bat
-scripts\build.bat                 :: test + cross-compile + checksums
-scripts\build.bat 1.2.3 --dry-run
-scripts\version.bat bump patch
-scripts\publish.bat 1.2.3
-```
-
-Versions are SemVer, resolved from the command line, `GULLIX_VERSION`,
-`VERSION`, or `git describe`. Release archives are produced for `linux-amd64`,
+Release engineering now runs in GitHub Actions. Every push to `main` gets its
+own version (`v<Base>-dev.<run_number>+g<sha>`) and is published as a
+pre-release; pushing a `v1.2.3` tag publishes a stable release, and a snapshot
+tag such as `v0.26.12aw` publishes a pre-release snapshot. `scripts/version.sh`
+is the single implementation of that rule and the resolved value is injected
+with `-ldflags`, so `gullix-core --version`, the startup log and the TUI status
+bar all report the same string. Archives are built for `linux-amd64`,
 `linux-armv7` and `windows-amd64` with SHA-256 checksums.
-Full details: [docs/RELEASE.md](docs/RELEASE.md).
+Full details: [docs/versioning.md](docs/versioning.md).
 
 ## Security notes
 
@@ -512,7 +508,7 @@ repository rather than a public issue.
 | --- | --- |
 | [docs/initialization.md](docs/initialization.md) | Initialization/restore design, config error contract, current compatibility boundaries |
 | [docs/network-diagnostics.md](docs/network-diagnostics.md) | STUN/RFC 5780 implementation, states, measurement boundaries, verification commands |
-| [docs/RELEASE.md](docs/RELEASE.md) | Build, versioning, installer, release and troubleshooting |
+| [docs/versioning.md](docs/versioning.md) | Version scheme, GitHub release flow, artifact naming |
 | [config/core.ini.example](config/core.ini.example) | Annotated configuration template |
 
 ## License

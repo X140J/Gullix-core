@@ -22,6 +22,7 @@ import (
 	JettyNat "core/jetty_nat"
 	"core/logger"
 	"core/tui"
+	"core/version"
 	"errors"
 	"fmt"
 	"os"
@@ -30,6 +31,9 @@ import (
 
 // todo: 加入GUI
 func main() {
+	if version.PrintIfRequested(os.Args[1:]) {
+		return
+	}
 	logger.InitLogger("logs/tui.log", false)
 	defer logger.Sync()
 	var wg sync.WaitGroup

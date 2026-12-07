@@ -36,12 +36,12 @@ const relayConnectTimeout = 20 * time.Second
 
 // AutoRelayConnect 选择两段实时 RTT 之和最小的一层中继，失败后依次回退。
 // 只使用已在线的直连邻居，且中继必须已直连目标；已有在线目标则直接成功。
-// 取消由管理器 Ctx 控制；探测和每次连接均有独立超时。
+// 取消由管理器 ctx 控制；探测和每次连接均有独立超时。
 func (m *NatInfoManager) AutoRelayConnect(pubKey string) error {
-	if m == nil || m.Config == nil || m.Ctx == nil {
+	if m == nil || m.Config == nil || m.ctx == nil {
 		return errors.New("自动中继：管理器未初始化")
 	}
-	return m.autoRelayConnect(m.Ctx, pubKey, probeRelay, m.connectAutoRelay)
+	return m.autoRelayConnect(m.ctx, pubKey, probeRelay, m.connectAutoRelay)
 }
 
 func (m *NatInfoManager) autoRelayConnect(ctx context.Context, pubKey string,
@@ -180,7 +180,7 @@ func (m *NatInfoManager) connectRelayIncoming(ctx context.Context, addr net.Addr
 }
 
 func (m *NatInfoManager) dialAndRegister(ctx context.Context, addr net.Addr, path *relayPath) (*Info, error) {
-	conn, err := m.QUICTransport.Dial(ctx, addr, m.Config.TlsConfig, m.Config.QuicConfig)
+	conn, err := m.quicTransport.Dial(ctx, addr, m.Config.TlsConfig, m.Config.QuicConfig)
 	if err != nil {
 		return nil, err
 	}

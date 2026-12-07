@@ -91,7 +91,7 @@ func relayIntegrationManager(t *testing.T) *NatInfoManager {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { m.Cancel(); _ = m.QUICTransport.Close() })
+	t.Cleanup(func() { m.cancel(); _ = m.quicTransport.Close() })
 	return m
 }
 

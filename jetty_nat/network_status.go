@@ -83,13 +83,13 @@ func (m *NatInfoManager) startNetworkDiagnostics(config NetworkConfig) {
 		ticker := time.NewTicker(10 * time.Minute)
 		defer ticker.Stop()
 		for {
-			result, _ := DetectNetwork(m.Ctx, server)
-			if m.Ctx.Err() != nil {
+			result, _ := DetectNetwork(m.ctx, server)
+			if m.ctx.Err() != nil {
 				return
 			}
 			m.setNetworkDiagnostic(result)
 			select {
-			case <-m.Ctx.Done():
+			case <-m.ctx.Done():
 				return
 			case <-ticker.C:
 			}

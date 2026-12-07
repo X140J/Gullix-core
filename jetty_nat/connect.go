@@ -78,7 +78,7 @@ func connectTarget(ctx context.Context, target string, direct func(context.Conte
 // Connect 是交互式连接的统一入口。地址直连；公钥先发现直连，失败后自动选中继。
 // 成功的节点使用管理器生命周期，不随本次请求结束而断开。
 func (m *NatInfoManager) Connect(ctx context.Context, target string) error {
-	if m == nil || m.Ctx == nil || m.Config == nil {
+	if m == nil || m.ctx == nil || m.Config == nil {
 		return errors.New("连接管理器未初始化")
 	}
 	if ctx == nil {
@@ -89,10 +89,10 @@ func (m *NatInfoManager) Connect(ctx context.Context, target string) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stop := context.AfterFunc(m.Ctx, cancel)
+	stop := context.AfterFunc(m.ctx, cancel)
 	defer stop()
-	if m.Ctx.Err() != nil {
-		return m.Ctx.Err()
+	if m.ctx.Err() != nil {
+		return m.ctx.Err()
 	}
 	if isAutoConnPubKey(target) {
 		if target == m.Config.Key.PublicKey {

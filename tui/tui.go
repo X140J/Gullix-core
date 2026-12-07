@@ -22,6 +22,7 @@ import (
 	pb "core/core_grpc"
 	JettyNat "core/jetty_nat"
 	"core/logger"
+	"core/version"
 	"crypto/tls"
 	"fmt"
 	"os"
@@ -291,7 +292,7 @@ func startTui(ctx context.Context, grpcCtx context.Context, wg *sync.WaitGroup, 
 	}
 
 	t = tui.New(tui.Config{
-		StatusLeft:  "Gullix Console",
+		StatusLeft:  "Gullix Console " + version.Short(),
 		StatusRight: "Ctrl+C Quit",
 		OnInterrupt: func() {
 			shutdown()
