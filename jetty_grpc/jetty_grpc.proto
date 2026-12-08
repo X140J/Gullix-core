@@ -6,7 +6,7 @@
 
 syntax = "proto3";
 package JettyNat;
-option go_package = "./jetty_grpc;jetty_grpc";
+option go_package = "core/jetty_grpc;jetty_grpc";
 
 message ControlMsg {
   string Type = 1;
@@ -75,6 +75,17 @@ message GetForwardServersRespown {
 }
 
 message Null {}
+
+// VersionInfo 描述对端二进制的构建版本，用于桌面端与节点之间的一致性判断。
+// 字段与 core/version.Info 一一对应；未注入版本号时 Version 形如 v0.26.12aw+g18e6c29。
+message VersionInfo {
+  string Version = 1;  // 完整版本号
+  string Commit = 2;   // 构建提交号（短）
+  string Date = 3;     // 构建时间（RFC3339，UTC）
+  string Go = 4;       // 编译使用的 Go 版本
+  string Platform = 5; // GOOS/GOARCH
+  bool Dirty = 6;      // 构建时工作区是否有未提交改动
+}
 
 message DateStreamRespown {
   uint64 Id = 1;
@@ -174,6 +185,8 @@ service ControlService {
   rpc SendCommand(ControlMsg) returns (ControlMsg);
   rpc Test(BaseRespown) returns (BaseRespown);
   rpc GetPeerInfo(Null) returns (GetPeerInfoRespown);
+  // 返回本节点的构建版本，任何已建立控制连接的节点都可以查询。
+  rpc GetVersion(Null) returns (VersionInfo);
   rpc AuthChallenge(AuthChallengeRequest) returns (AuthChallengeRespown);
   rpc ToJettyConnect(ToJettyConnectRequest) returns (ToJettyConnectRespown);
   rpc JettyConnectIncoming(JettyConnectIncomingRequest) returns (JettyConnectIncomingRespown);

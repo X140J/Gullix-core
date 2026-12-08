@@ -7,7 +7,7 @@
 syntax = "proto3";
 package JettyNat;
 
-option go_package = "./core_grpc/core_grpc;core_grpc";
+option go_package = "core/core_grpc;core_grpc";
 import "jetty_grpc/jetty_grpc.proto";
 
 message InfoDTO {
@@ -177,6 +177,17 @@ message GetViewInfoResponse {
   NetworkDiagnosticDTO NetworkDiagnostic = 4;
 }
 
+// GetVersionResponse 描述本进程的构建版本，字段与 core/version.Info 一一对应。
+// 桌面端可据此判断核心是否被替换、是否需要提示升级。
+message GetVersionResponse {
+  string Version = 1;  // 完整版本号，未注入时形如 v0.26.12aw+g18e6c29
+  string Commit = 2;   // 构建提交号（短）
+  string Date = 3;     // 构建时间（RFC3339，UTC）
+  string Go = 4;       // 编译使用的 Go 版本
+  string Platform = 5; // GOOS/GOARCH
+  bool Dirty = 6;      // 构建时工作区是否有未提交改动
+}
+
 message CoreConnectionMapResponse {
   string local_pub_key = 1;
   GetConnectionMapRespown topology = 2;
@@ -241,6 +252,8 @@ message Decision {
 service CoreEngine {
   // 状态查询类
   rpc GetViewInfo (NullRequest) returns (GetViewInfoResponse);
+  // 返回本核心的构建版本，供桌面端展示与升级比对。
+  rpc GetVersion (NullRequest) returns (GetVersionResponse);
   rpc GetConnectionMap (NullRequest) returns (CoreConnectionMapResponse);
   rpc GetAllConnections (GetAllConnectionsRequest) returns (GetAllConnectionsResponse);
   rpc GetOnForwardServers (GetOnForwardServersRequest) returns (GetOnForwardServersResponse);

@@ -379,7 +379,7 @@ TUI uses `InsecureSkipVerify` and relies on the `PassKey` for authentication.
 
 | Group | RPCs |
 | --- | --- |
-| Status | `GetViewInfo`, `GetAllConnections`, `GetConnectionMap`, `GetCoreConfig`, `GetInfoByName`, `GetInfoByPubKey`, `GetInfoConnections`, `GetInfoForwards`, `GetInfoOnForwards`, `GetInfoNetStatus` |
+| Status | `GetViewInfo`, `GetVersion`, `GetAllConnections`, `GetConnectionMap`, `GetCoreConfig`, `GetInfoByName`, `GetInfoByPubKey`, `GetInfoConnections`, `GetInfoForwards`, `GetInfoOnForwards`, `GetInfoNetStatus` |
 | Connect | `Connect`, `DirectConnect`, `JettyConnect`, `ToPubKeyConnect`, `RelayConnect`, `AutoRelayConnect`, `ReAutoConnect`, `ReconnectInfoByName`, `DisconnectInfoByName`, `RemoveInfoByName` |
 | Forward | `SetNewForward`, `StartForwardByName`, `StopOnForwardServer`, `DeleteForward`, `GetOnForwardServers` |
 | Security | `AddWhitelistPubKey`, `BindConnectEvent` (bidirectional approval stream) |

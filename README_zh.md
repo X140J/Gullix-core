@@ -356,7 +356,7 @@ CopyNetWork = false
 
 | 分组 | 接口 |
 | --- | --- |
-| 状态 | `GetViewInfo`、`GetAllConnections`、`GetConnectionMap`、`GetCoreConfig`、`GetInfoByName`、`GetInfoByPubKey`、`GetInfoConnections`、`GetInfoForwards`、`GetInfoOnForwards`、`GetInfoNetStatus` |
+| 状态 | `GetViewInfo`、`GetVersion`、`GetAllConnections`、`GetConnectionMap`、`GetCoreConfig`、`GetInfoByName`、`GetInfoByPubKey`、`GetInfoConnections`、`GetInfoForwards`、`GetInfoOnForwards`、`GetInfoNetStatus` |
 | 连接 | `Connect`、`DirectConnect`、`JettyConnect`、`ToPubKeyConnect`、`RelayConnect`、`AutoRelayConnect`、`ReAutoConnect`、`ReconnectInfoByName`、`DisconnectInfoByName`、`RemoveInfoByName` |
 | 转发 | `SetNewForward`、`StartForwardByName`、`StopOnForwardServer`、`DeleteForward`、`GetOnForwardServers` |
 | 安全 | `AddWhitelistPubKey`、`BindConnectEvent`（双向授权流） |

@@ -55,7 +55,7 @@ func CreatManager(config *AppConfig) (*NatInfoManager, error) {
 		return nil, err
 	}
 	var m = &NatInfoManager{
-		Version:       version.Version(),
+		version:       version.Version(),
 		Config:        config,
 		jetty:         make(map[string]*Info),
 		forwardServer: make(map[string]*ForwardServer),
@@ -83,14 +83,14 @@ func CreatManager(config *AppConfig) (*NatInfoManager, error) {
 // 完成初始化并开始监听 UDP 端口。
 func NewManager(ctx context.Context, config *AppConfig) *NatInfoManager {
 	return &NatInfoManager{
-		Version: version.Version(),
+		version: version.Version(),
 		Config:  config,
 		ctx:     ctx,
 	}
 }
 
 type NatInfoManager struct {
-	Version string
+	version string
 
 	quicTransport *quic.Transport
 	Config        *AppConfig
@@ -114,6 +114,21 @@ type NatInfoManager struct {
 	relayMu       sync.Mutex
 	relayIngress  map[string]*relayPath
 	relaySessions map[*Forward]relaySession
+}
+
+// GetVersion 返回本核心的版本号，等价于 version.Version()。
+// 保留实例方法是为了让持有管理器的对象（core_api / jetty_api）无需再导入 version 包。
+func (m *NatInfoManager) GetVersion() string {
+	if m == nil || m.version == "" {
+		return version.Version()
+	}
+	return m.version
+}
+
+// GetVersionInfo 返回本核心的完整构建信息（版本号、提交、构建时间、平台），
+// 供 core_api 与 jetty_api 的 GetVersion RPC 直接填充响应。
+func (m *NatInfoManager) GetVersionInfo() version.Info {
+	return version.Current()
 }
 
 // Stop 取消核心上下文并关闭 QUIC 传输层，可重复调用。

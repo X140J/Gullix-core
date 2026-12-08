@@ -59,6 +59,21 @@ func (j *jettyControlServer) GetPeerInfo(context.Context, *jetty_grpc.Null) (*je
 	}, nil
 }
 
+// GetVersion 返回本节点的构建版本（jetty_api 侧）。
+// 任何已建立控制连接的节点都能查询，用于对端之间判断版本是否一致；
+// 版本号与 core_api 的 GetVersion 来自同一份 core/version。
+func (j *jettyControlServer) GetVersion(context.Context, *jetty_grpc.Null) (*jetty_grpc.VersionInfo, error) {
+	v := NatInfoMgr.GetVersionInfo()
+	return &jetty_grpc.VersionInfo{
+		Version:  v.Version,
+		Commit:   v.Commit,
+		Date:     v.Date,
+		Go:       v.Go,
+		Platform: v.Platform,
+		Dirty:    v.Dirty,
+	}, nil
+}
+
 func (j *jettyControlServer) AuthChallenge(c context.Context, r *jetty_grpc.AuthChallengeRequest) (*jetty_grpc.AuthChallengeRespown, error) {
 	challengeBytes, err := hex.DecodeString(r.Code)
 	if err != nil {

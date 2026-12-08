@@ -5,18 +5,6 @@
 > 注入二进制，本地构建则由 Go 工具链自动写入的 VCS 信息补齐。
 > 这样「同一份代码 = 同一个版本号」，任意二进制都能反查到确切的提交。
 
-## 为什么不用「源码里写 time.Now()」
-
-```go
-var JettyVersion = Version{date: time.Now()}
-```
-
-这类写法会带来三个问题：
-
-1. **不唯一也不可复现**：同一份代码编译两次就是两个版本号，CI 缓存、
-   产物比对、`go test` 都会失效。
-2. **无法反查**：拿到 `2026-12-07 12:19:03` 无法回答"这是哪个提交"。
-3. **无法比较大小**：时间没有语义版本的大小关系，升级判断只能靠猜。
 
 ## 版本号格式
 
@@ -159,6 +147,7 @@ GULLIX_VERSION=v0.1.1-dev.7 go build -trimpath \
 | --- | --- |
 | `version/version.go` | `const Base`、注入变量、`Info` 与格式化；本地回退到 VCS 信息 |
 | `scripts/version.sh` | 唯一一份版本推导实现：本地查询、CI 输出、`next` 计算 |
+| `scripts/protogen.sh` | 重新生成 `core_grpc` / `jetty_grpc` 的 protobuf 代码（补版权头、统一行尾） |
 | `.github/workflows/release.yml` | 解析版本 → 编译 → 断言注入 → 打包 → 发布 Release |
 | `.github/workflows/go.yml` | 每次推送/PR 的构建与测试（CI） |
 | `docs/versioning.md` | 本文档 |
@@ -186,10 +175,23 @@ SemVer 规定构建元数据不参与优先级比较，`v0.1.0-dev.128+gabc` 与
 如果不想每次推送都留一条 Release，把 `release.yml` 的 `on.push.branches`
 去掉、只保留 `tags`，开发版则仅作为 Actions 产物存在。
 
-**Q：桌面端怎么判断核心版本？**
-`gullix-core --version` 或 `BUILD_INFO.txt` 即可。若要在 gRPC 里直接返回，
-需要给 `GetViewInfoResponse` 增加字段并重新生成 proto（当前 proto 的
-`go_package` 与磁盘目录不一致，重新生成前需要先修这个问题）。
+**Q：桌面端、其他节点怎么判断核心版本？**
+三种都可以，按场景选：
+
+| 场景 | 方式 |
+| --- | --- |
+| 进程外、离线 | `gullix-core --version` 或 `BUILD_INFO.txt` |
+| 桌面端（本机） | `CoreEngine.GetVersion` → `GetVersionResponse`（`core_api.proto`） |
+| 其他节点（已建立控制连接） | `ControlService.GetVersion` → `VersionInfo`（`jetty_grpc.proto`） |
+
+两个 RPC 都直接由 `core/version.Current()` 填充，字段一一对应 `version.Info`：
+`Version`、`Commit`、`Date`、`Go`、`Platform`、`Dirty`。不存在第二份版本字符串，
+`-ldflags` 注入失败时它们会一起回退到 VCS 信息。
+
+**Q：改了 proto 之后怎么重新生成？**
+`bash scripts/protogen.sh`。脚本用 `paths=source_relative` 生成，自动补 AGPL
+版权头，并在 `core.autocrlf=true` 的 Windows 检出上转换行尾，避免整文件 diff。
+两个 proto 的 `go_package` 已经与 module 路径（`core/...`）对齐，可以直接生成。
 
 **Q：旧脚本 `scripts/version.bat`（本地打包流水线）会冲突吗？**
 它优先读仓库根的 `VERSION` 文件，没有则回退 `git describe`。本文档方案不再

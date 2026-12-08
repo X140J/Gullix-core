@@ -446,6 +446,21 @@ func (s *CoreGrpcServer) GetViewInfo(context.Context, *core_grpc.NullRequest) (*
 	}, nil
 }
 
+// GetVersion 返回本核心二进制的构建版本（core_api 侧）。
+// 版本来自 core/version，发布构建由 -ldflags 注入，本地构建回退到 VCS 信息；
+// 桌面端据此展示版本并在替换核心后判断是否需要提示一致性。
+func (s *CoreGrpcServer) GetVersion(context.Context, *core_grpc.NullRequest) (*core_grpc.GetVersionResponse, error) {
+	v := s.coreMgr.GetVersionInfo()
+	return &core_grpc.GetVersionResponse{
+		Version:  v.Version,
+		Commit:   v.Commit,
+		Date:     v.Date,
+		Go:       v.Go,
+		Platform: v.Platform,
+		Dirty:    v.Dirty,
+	}, nil
+}
+
 func (s *CoreGrpcServer) StartTunMode(ctx context.Context, m *core_grpc.GetInfoByNameRequest) (*core_grpc.BaseResponse, error) {
 	info, ok := s.coreMgr.GetInfoByName(m.Name)
 	if !ok {
