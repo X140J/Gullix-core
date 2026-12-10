@@ -15,7 +15,11 @@
 [English](README.md) | [中文文档](README_zh.md)
 
 ---
+## Ecosystem
 
+- [Gullord/Gullix](https://github.com/Gullord/Gullix) — the Gullix desktop
+  application / ecosystem built on top of this core.
+  
 ## What is Gullix-core?
 
 Gullix-core is the networking kernel of the Gullix desktop ecosystem. It builds
