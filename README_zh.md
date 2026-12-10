@@ -15,7 +15,11 @@
 [English](README.md) | [中文文档](README_zh.md)
 
 ---
+## 相关项目
 
+- [Gullord/Gullix](https://github.com/Gullord/Gullix) — 基于本核心构建的 Gullix 桌面端应用与生态。
+
+  
 ## Gullix-core 是什么？
 
 Gullix-core 是 Gullix 桌面生态中的网络内核。它用 **Ed25519 公钥**而不是 IP
