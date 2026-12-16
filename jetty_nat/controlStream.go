@@ -56,10 +56,13 @@ func (info *Info) EstablishControlClient() error {
 		return err
 	}
 
+	_ = stream.SetWriteDeadline(time.Now().Add(peerHandshakeTimeout))
 	_, err = stream.Write([]byte{0x01})
 	if err != nil {
+		abortDataStream(stream)
 		return err
 	}
+	_ = stream.SetWriteDeadline(time.Time{})
 
 	conn := &QuicStreamConn{Stream: stream, Session: info.quic.Conn}
 	dialer := func(ctx context.Context, addr string) (net.Conn, error) { return conn, nil }
@@ -67,12 +70,12 @@ func (info *Info) EstablishControlClient() error {
 	grpcConn, err := grpc.NewClient("passthrough:///quic-control",
 		grpc.WithContextDialer(dialer),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithBlock(),
-		grpc.WithTimeout(5*time.Second),
 	)
 	if err != nil {
+		abortDataStream(stream)
 		return err
 	}
+	context.AfterFunc(info.ctx, func() { _ = grpcConn.Close() })
 
 	info.mu.Lock()
 	info.grpcClient = jetty_grpc.NewControlServiceClient(grpcConn)

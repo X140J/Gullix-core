@@ -21,11 +21,13 @@ import (
 	"context"
 	"core/tun"
 	"core/tun/tunnel"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"sync"
 	"time"
 	"uuid"
@@ -33,6 +35,9 @@ import (
 	"core/auth"
 	"core/jetty_grpc"
 	"core/logger"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type jettyControlServer struct {
@@ -45,6 +50,12 @@ func (j *jettyControlServer) Test(context.Context, *jetty_grpc.BaseRespown) (*je
 }
 
 func (j *jettyControlServer) GetPeerInfo(context.Context, *jetty_grpc.Null) (*jetty_grpc.GetPeerInfoRespown, error) {
+	j.info.authMu.Lock()
+	defer j.info.authMu.Unlock()
+	if j.info.peerInfoSent {
+		return nil, errors.New("握手信息已获取")
+	}
+	j.info.peerInfoSent = true
 	masterName := ""
 	j.info.mu.Lock()
 	defer j.info.mu.Unlock()
@@ -75,23 +86,62 @@ func (j *jettyControlServer) GetVersion(context.Context, *jetty_grpc.Null) (*jet
 }
 
 func (j *jettyControlServer) AuthChallenge(c context.Context, r *jetty_grpc.AuthChallengeRequest) (*jetty_grpc.AuthChallengeRespown, error) {
-	challengeBytes, err := hex.DecodeString(r.Code)
-	if err != nil {
+	code := r.GetCode()
+	if len(code) != hex.EncodedLen(authPayloadSize) {
+		return nil, status.Error(codes.InvalidArgument, "非法的挑战码格式")
+	}
+	payload, err := hex.DecodeString(code)
+	if err != nil || len(payload) != authPayloadSize {
 		return &jetty_grpc.AuthChallengeRespown{Success: false}, errors.New("非法的挑战码格式")
+	}
+	j.info.authMu.Lock()
+	defer j.info.authMu.Unlock()
+	if !j.info.peerInfoSent {
+		return &jetty_grpc.AuthChallengeRespown{Success: false}, errors.New("握手信息尚未获取")
+	}
+	if len(j.info.authChallenge) != 0 {
+		if subtle.ConstantTimeCompare(payload, j.info.authChallenge) == 1 {
+			return &jetty_grpc.AuthChallengeRespown{Success: true, RemoteSig: j.info.authSignature}, nil
+		}
+		return &jetty_grpc.AuthChallengeRespown{Success: false}, errors.New("此连接已处理过身份挑战")
 	}
 
 	cfg := NatInfoMgr.GetConfig()
 	myPrivateKey := cfg.Key.PrivateKey
+	exporter, err := j.info.authExporter()
+	if err != nil || subtle.ConstantTimeCompare(payload[authChallengeSize:authChallengeSize+authExporterSize], exporter) != 1 {
+		return &jetty_grpc.AuthChallengeRespown{Success: false}, errors.New("挑战码与当前连接不匹配")
+	}
+	digest, err := authChallengeDigest(payload, cfg.Key.PublicKey)
+	if err != nil {
+		return &jetty_grpc.AuthChallengeRespown{Success: false}, errors.New("非法的挑战码格式")
+	}
 
-	signature, err := auth.SignChallenge(myPrivateKey, challengeBytes)
+	signature, err := auth.SignChallenge(myPrivateKey, digest)
 	if err != nil {
 		return &jetty_grpc.AuthChallengeRespown{Success: false}, errors.New("内部签名计算失败")
 	}
+	j.info.authChallenge = append([]byte(nil), payload...)
+	j.info.authSignature = signature
 
 	return &jetty_grpc.AuthChallengeRespown{Success: true, RemoteSig: signature}, nil
 }
 
+func (j *jettyControlServer) AwaitPeerApproval(ctx context.Context, _ *jetty_grpc.Null) (*jetty_grpc.BaseRespown, error) {
+	select {
+	case <-j.info.localApproved:
+		return &jetty_grpc.BaseRespown{Success: true}, nil
+	case <-j.info.ctx.Done():
+		return nil, j.info.ctx.Err()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 func (j *jettyControlServer) ToJettyConnect(c context.Context, r *jetty_grpc.ToJettyConnectRequest) (*jetty_grpc.ToJettyConnectRespown, error) {
+	if r == nil || !j.info.peerAuthorized() {
+		return nil, status.Error(codes.PermissionDenied, "对端未获准请求连接")
+	}
 	info, ok := NatInfoMgr.GetInfoByName(r.TargetName)
 	if !ok {
 		return &jetty_grpc.ToJettyConnectRespown{Success: false}, errors.New("未找到对象")
@@ -99,7 +149,9 @@ func (j *jettyControlServer) ToJettyConnect(c context.Context, r *jetty_grpc.ToJ
 	targetinfo := info.ToDTO()
 	ctmInfo := j.info.ToDTO()
 	timeNow := time.Now().String()
-	_, err := info.grpcClient.JettyConnectIncoming(context.Background(), &jetty_grpc.JettyConnectIncomingRequest{
+	ctx, cancel := context.WithTimeout(c, peerHandshakeTimeout)
+	defer cancel()
+	_, err := info.grpcClient.JettyConnectIncoming(ctx, &jetty_grpc.JettyConnectIncomingRequest{
 		TargetName: ctmInfo.Name,
 		Addr:       ctmInfo.Addr,
 		Time:       timeNow,
@@ -112,14 +164,31 @@ func (j *jettyControlServer) ToJettyConnect(c context.Context, r *jetty_grpc.ToJ
 }
 
 func (j *jettyControlServer) JettyConnectIncoming(c context.Context, r *jetty_grpc.JettyConnectIncomingRequest) (*jetty_grpc.JettyConnectIncomingRespown, error) {
-	logger.Sugar.Infof("收到连接信息: %s | Addr: %s", r.TargetName, r.Addr)
-	addr, err := net.ResolveUDPAddr("udp", r.Addr)
-	if err != nil {
-		return &jetty_grpc.JettyConnectIncomingRespown{Success: false}, err
+	m := GetManager()
+	if r == nil || !j.info.peerAuthorized() || m == nil || !m.Config.IsKeyAllowed(j.info.GetPubKey()) {
+		return nil, status.Error(codes.PermissionDenied, "仅允许受信节点发送打洞通知")
 	}
-
-	go sendPackage(addr)
+	source, ok := j.info.Addr.(*net.UDPAddr)
+	endpoint, err := netip.ParseAddrPort(r.Addr)
+	if !ok || err != nil || !allowsPunchDestination(source.AddrPort().Addr(), endpoint) {
+		return nil, status.Error(codes.InvalidArgument, "无效的打洞目标地址")
+	}
+	if !j.info.allowPunch(time.Now()) {
+		return nil, status.Error(codes.ResourceExhausted, "打洞通知过于频繁")
+	}
+	go sendPackage(net.UDPAddrFromAddrPort(endpoint))
 	return &jetty_grpc.JettyConnectIncomingRespown{Success: true}, nil
+}
+
+func allowsPunchDestination(source netip.Addr, endpoint netip.AddrPort) bool {
+	addr := endpoint.Addr().Unmap()
+	if !source.IsValid() || endpoint.Port() == 0 || addr.Zone() != "" {
+		return false
+	}
+	if addr.IsLoopback() {
+		return source.Unmap().IsLoopback()
+	}
+	return addr.IsGlobalUnicast() && (!addr.IsPrivate() || source.Unmap().IsPrivate())
 }
 
 func (j *jettyControlServer) GetForwardServers(context.Context, *jetty_grpc.Null) (*jetty_grpc.GetForwardServersRespown, error) {
@@ -146,102 +215,83 @@ func (j *jettyControlServer) GetConnections(context.Context, *jetty_grpc.Null) (
 	return &jetty_grpc.GetConnectionsRespown{List: list}, nil
 }
 
-func (j *jettyControlServer) DoTunMode(ctx context.Context, r *jetty_grpc.BaseRespown) (*jetty_grpc.BaseRespown, error) {
-	if r == nil {
-		return &jetty_grpc.BaseRespown{Success: false}, nil
-	}
-
-	logger.Sugar.Infof("双方tun开关: %v %v", r.Success, NatInfoMgr.Config.Tun.On)
-
-	if !r.Success || !NatInfoMgr.Config.Tun.On {
-		return &jetty_grpc.BaseRespown{Success: false}, nil
-	}
-
-	return &jetty_grpc.BaseRespown{Success: true}, nil
+func (j *jettyControlServer) DoTunMode(_ context.Context, r *jetty_grpc.BaseRespown) (*jetty_grpc.BaseRespown, error) {
+	m := GetManager()
+	allowed := r.GetSuccess() && j.info.peerAuthorized() && m != nil && m.Config != nil && m.Config.allowsTunJoin(j.info.GetPubKey())
+	return &jetty_grpc.BaseRespown{Success: allowed}, nil
 }
 
-// StartTunMode
-func (j *jettyControlServer) StartTunMode(ctx context.Context,
-	r *jetty_grpc.DateStreamRespown) (*jetty_grpc.StartTunModeRespown, error) {
-
-	if !NatInfoMgr.Config.Tun.On {
-		return nil, errors.New("未开启TUN模式")
-	}
-
+func (j *jettyControlServer) StartTunMode(ctx context.Context, r *jetty_grpc.DateStreamRespown) (*jetty_grpc.StartTunModeRespown, error) {
 	info := j.info
-	supernetCIDR := "10.240.0.0/16"
-	poolPrefix := 24
-
-	NatInfoMgr.tunMu.Lock()
-	defer NatInfoMgr.tunMu.Unlock()
-
-	pool, cidr, gateway, err := FindAvailableIPPool(supernetCIDR, poolPrefix, NatInfoMgr.GetOccupiedIP())
-	if err != nil {
-		return nil, errors.New("IPPool创建失败")
+	m := GetManager()
+	if r == nil || !info.peerAuthorized() || m == nil || m.Config == nil {
+		return nil, status.Error(codes.PermissionDenied, "对端未获准使用 TUN 组网")
 	}
-	clientID := info.GetName()
+	m.tunMu.Lock()
+	defer m.tunMu.Unlock()
+	if !m.Config.allowsTunJoin(info.GetPubKey()) {
+		return nil, status.Error(codes.PermissionDenied, "对端未获准使用 TUN 组网")
+	}
+	if info.tunActive() {
+		return nil, status.Error(codes.AlreadyExists, "此设备已有活跃的 TUN 连接")
+	}
 
+	pool, cidr, gateway, err := FindAvailableIPPool(tunSupernet, tunPoolPrefix, m.GetOccupiedIP())
+	if err != nil {
+		return nil, fmt.Errorf("IPPool 创建失败: %w", err)
+	}
+	clientID := info.tunHostName()
 	ip, err := pool.Acquire(clientID)
 	if err != nil {
 		return nil, err
 	}
-
-	stream, err := j.info.GetDataStream(r.Id)
+	stream, err := info.getDataStream(ctx, r.Id)
 	if err != nil {
 		pool.Release(clientID)
 		return nil, err
 	}
 
-	ctx2, cancel2 := context.WithCancel(info.ctx)
-	dev, err := tun.OpenTun(ctx2, info.Name, gateway.String(), cidr)
+	tunCtx, cancel := context.WithCancel(info.ctx)
+	context.AfterFunc(tunCtx, func() { abortDataStream(stream) })
+	committed := false
+	defer func() {
+		if !committed {
+			cancel()
+			pool.Release(clientID)
+		}
+	}()
+	dev, err := tun.OpenTun(tunCtx, clientID, gateway.String(), cidr)
 	if err != nil {
-		pool.Release(clientID)
-		cancel2()
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	ipAddr := ip.String()
 	_ = tun.RemoveHost(clientID)
-	err = tun.AddHost(ipAddr, clientID)
-	if err != nil {
-		pool.Release(clientID)
-		cancel2()
-		_ = tun.RemoveHost(clientID)
+	if err := tun.AddHost(ipAddr, clientID); err != nil {
 		return nil, err
 	}
 	logger.Sugar.Infof("已添加解析 %s -> %s", clientID, ipAddr)
 	SendNewCoreMsgCh(CoreMsg{Level: 0, Msg: fmt.Sprintf("已添加解析 %s -> %s", clientID, ipAddr)})
 
-	ctx3, cancel3 := context.WithCancel(ctx2)
+	m.AddIPPool(pool)
+	m.AddOccupiedIP(tunCtx, pool.subnet)
+	info.SetTun(Tun{tunAddr: ipAddr, dev: &dev, stream: stream, ctx: tunCtx, cancel: cancel})
+	committed = true
 	go func() {
-		if err := tunnel.Pipe(ctx3, dev, stream); err != nil {
-			cancel3()
+		defer cancel()
+		if err := tunnel.Pipe(tunCtx, dev, stream); err != nil {
 			logger.Sugar.Warnf("tun copy err: %s", err)
 		}
 	}()
 	go func() {
-		<-ctx3.Done()
+		<-tunCtx.Done()
 		pool.Release(clientID)
 		_ = tun.RemoveHost(clientID)
 		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", clientID)})
 	}()
-
-	logger.Sugar.Infof("客户端 %s 已分配虚拟 IP: %s", clientID, ip)
-
-	NatInfoMgr.AddIPPool(pool)
-	NatInfoMgr.AddOccupiedIP(ctx3, pool.subnet)
-	info.SetTun(Tun{
-		tunAddr: ipAddr,
-		dev:     &dev,
-		stream:  stream,
-		ctx:     ctx2,
-		cancel:  cancel2,
-	})
-
-	return &jetty_grpc.StartTunModeRespown{
-		CIDR:      cidr,
-		Gateway:   gateway.String(),
-		VirtualIP: ipAddr,
-	}, nil
+	return &jetty_grpc.StartTunModeRespown{CIDR: cidr, Gateway: gateway.String(), VirtualIP: ipAddr}, nil
 }
 
 type pubKeyProbe struct {
@@ -420,25 +470,57 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 	if err := info.ctx.Err(); err != nil {
 		return nil, err
 	}
-	if r.Forward.Proto != "tcp" && r.Forward.Proto != "udp" {
-		return nil, errors.New("不支持的转发协议")
+	if !info.peerAuthorized() {
+		return nil, status.Error(codes.FailedPrecondition, "对端身份尚未准入")
 	}
-	ctx, cancel := context.WithCancel(j.info.ctx)
-	committed := false
-	defer func() {
-		if !committed {
-			cancel()
-		}
-	}()
+	if len(r.ForwardId) > 128 || len(r.Forward.Name) > 256 || !IsValidIPPort(r.Forward.LAddr) {
+		return nil, status.Error(codes.InvalidArgument, "无效的转发参数")
+	}
 	fInfo := ForwardInfo{
 		LAddr: r.Forward.LAddr,
 		RAddr: r.Forward.RAddr,
 		Proto: r.Forward.Proto,
 	}
+	listenAddr, err := netip.ParseAddrPort(fInfo.RAddr)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "无效的转发监听地址")
+	}
+	relay := fInfo.relayRequest()
+	if !relay {
+		m := GetManager()
+		if m == nil || m.Config == nil || !m.Config.allowsForward(info.GetPubKey(), fInfo.RAddr, fInfo.Proto, true) {
+			return nil, status.Error(codes.PermissionDenied, "对端未获准在此地址和端口监听")
+		}
+	}
+	var active, relays int
+	for _, forward := range info.snapshotForwards() {
+		if forward.Master {
+			active++
+			if forward.relay {
+				relays++
+			}
+		}
+	}
+	if active >= maxPeerListeners || relay && relays >= maxPeerRelayListeners {
+		return nil, status.Error(codes.ResourceExhausted, "此对端的监听数量已达上限")
+	}
+	if remoteListenerCount.Add(1) > maxRemoteListeners {
+		remoteListenerCount.Add(-1)
+		return nil, status.Error(codes.ResourceExhausted, "节点的对端监听数量已达上限")
+	}
+	ctx, cancel := context.WithCancel(info.ctx)
+	committed := false
+	defer func() {
+		if !committed {
+			cancel()
+			remoteListenerCount.Add(-1)
+		}
+	}()
 	f := &Forward{
 		Target: j.info,
 		Name:   r.Forward.Name,
 		Master: true,
+		relay:  relay,
 		Info:   fInfo,
 		cancel: cancel,
 		ctx:    ctx,
@@ -458,8 +540,13 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 	var run func()
 	var listener io.Closer
 
+	// Bind only the address family covered by the permission rule.
+	network := f.Info.Proto + "6"
+	if listenAddr.Addr().Is4() {
+		network = f.Info.Proto + "4"
+	}
 	if f.Info.Proto == "tcp" {
-		ln, err := (&net.ListenConfig{}).Listen(setupCtx, "tcp", f.Info.RAddr)
+		ln, err := (&net.ListenConfig{}).Listen(setupCtx, network, f.Info.RAddr)
 		if err != nil {
 			logger.Sugar.Errorf("%s | 原因=%v", f.forwardLog("监听失败"), err)
 			return nil, err
@@ -468,7 +555,7 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		listener = ln
 		run = func() { f.RunTCPMaster(info, ln) }
 	} else if f.Info.Proto == "udp" {
-		packetConn, err := (&net.ListenConfig{}).ListenPacket(setupCtx, "udp", f.Info.RAddr)
+		packetConn, err := (&net.ListenConfig{}).ListenPacket(setupCtx, network, f.Info.RAddr)
 		if err != nil {
 			logger.Sugar.Errorf("%s | 原因=%v", f.forwardLog("监听失败"), err)
 			return nil, err
@@ -488,6 +575,14 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 	}
 	info.setForward(id, f)
 	committed = true
+	if relay {
+		timer := time.AfterFunc(relayActivationTimeout, func() {
+			if f.relayClaimed.CompareAndSwap(false, true) {
+				f.Stop()
+			}
+		})
+		context.AfterFunc(ctx, func() { timer.Stop() })
+	}
 	info.forwardWorkers.Add(2)
 	go func() {
 		defer info.forwardWorkers.Done()
@@ -498,6 +593,7 @@ func (j *jettyControlServer) StartForward(c context.Context, r *jetty_grpc.Forwa
 		defer info.forwardWorkers.Done()
 		<-ctx.Done()
 		_ = listener.Close()
+		remoteListenerCount.Add(-1)
 		f.Stop()
 		logger.Sugar.Info(f.forwardLog("已停止"))
 		SendNewDisForwardCh(f)
@@ -514,8 +610,11 @@ func (j *jettyControlServer) ForwardStream(c context.Context, r *jetty_grpc.Forw
 	info := j.info
 
 	f, ok := info.GetForwardByID(r.ForwardId)
-	if !ok {
-		return nil, errors.New("转发已取消或不存在")
+	if !ok || f.Master {
+		return nil, status.Error(codes.PermissionDenied, "数据流只能使用已建立的目标侧转发")
+	}
+	if err := info.checkForwardDial(f); err != nil {
+		return nil, status.Error(codes.PermissionDenied, err.Error())
 	}
 
 	setupCtx, cancel := context.WithCancel(c)
@@ -548,13 +647,23 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 	if source == "" || !m.currentOnlinePeer(j.info) {
 		return nil, errors.New("中继请求必须来自在线节点")
 	}
-	if r.FromPubKey != "" && r.FromPubKey != source {
-		return nil, errors.New("中继请求的源节点身份不匹配")
+	if r.FromPubKey != "" && r.FromPubKey != source || !isAutoConnPubKey(r.ToPubKey) {
+		return nil, errors.New("中继请求的源节点或目标身份无效")
 	}
 	info, ok := m.GetInfoByPubKey(r.ToPubKey)
 	if r.RequireDirect && (!directOnlinePeer(j.info) || !ok || !directOnlinePeer(info) || info == j.info) {
 		return nil, errors.New("自动中继只允许两端均为在线直连节点")
 	}
+	f, ok := j.info.GetForwardByID(r.ForwardId)
+	if !ok || !f.claimRelay() {
+		return nil, errors.New("中继入口无效、已使用或已过期")
+	}
+	completed := false
+	defer func() {
+		if !completed {
+			f.Stop()
+		}
+	}()
 	if !m.currentOnlinePeer(info) {
 		err := m.toPubKeyConnect(c, r.ToPubKey)
 		if err != nil {
@@ -568,17 +677,14 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 	if info == j.info {
 		return nil, errors.New("中继源节点和目标节点不能相同")
 	}
-	f, ok := j.info.GetForwardByID(r.ForwardId)
-	if !ok {
-		return nil, fmt.Errorf("未找到转发: %s", r.ForwardId)
-	}
 	setupCtx, cancel := context.WithCancel(c)
 	defer cancel()
 	stop := context.AfterFunc(f.context(), cancel)
 	defer stop()
 
 	forward := &Forward{
-		Name: fmt.Sprintf("%s-relay->%s", m.Config.Key.PublicKey, r.ToPubKey),
+		Name:  fmt.Sprintf("%s-relay->%s", m.Config.Key.PublicKey, r.ToPubKey),
+		relay: true,
 		Info: ForwardInfo{
 			LAddr: f.Info.RAddr,
 			RAddr: "127.0.0.1:0",
@@ -616,6 +722,7 @@ func (j *jettyControlServer) ToRelayRequest(c context.Context, r *jetty_grpc.Rel
 		return nil, errors.New("中继转发已关闭")
 	}
 
+	completed = true
 	return &jetty_grpc.BaseRespown{Success: true}, nil
 }
 
@@ -625,22 +732,23 @@ func (j *jettyControlServer) RelayConnectIncoming(c context.Context, r *jetty_gr
 	}
 	m := GetManager()
 	via := j.info.GetPubKey()
-	if m == nil || !m.currentOnlinePeer(j.info) || via == "" {
+	if m == nil || !m.currentOnlinePeer(j.info) || via == "" || !isAutoConnPubKey(r.SourcePubKey) {
 		return nil, errors.New("中继请求必须来自在线节点")
 	}
 	f, ok := j.info.GetForwardByID(r.ForwardId)
-	if !ok {
-		return nil, fmt.Errorf("未找到对应转发: %s", r.ForwardId)
+	if !ok || !relayLoopback(f.Info.RAddr) || !f.claimRelay() {
+		return nil, errors.New("中继入口无效、已使用或已过期")
 	}
 
 	addr, err := net.ResolveUDPAddr("udp", f.Info.RAddr)
 	if err != nil {
-		return nil, fmt.Errorf("RAddr %s 出错: %s", f.Info.RAddr, err)
+		f.Stop()
+		return nil, err
 	}
-
-	_, err = m.dialAndRegister(c, addr, &relayPath{peer: r.SourcePubKey, via: via, forward: f})
+	_, err = m.dialAndRegister(c, addr, "", &relayPath{peer: r.SourcePubKey, via: via, forward: f})
 	if err != nil {
-		return nil, fmt.Errorf("连接失败: %s", err)
+		f.Stop()
+		return nil, fmt.Errorf("连接失败: %w", err)
 	}
 
 	return &jetty_grpc.BaseRespown{Success: true}, nil

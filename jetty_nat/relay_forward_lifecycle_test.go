@@ -21,6 +21,7 @@ import (
 	"context"
 	"core/jetty_grpc"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,28 +42,27 @@ func TestRelayForwardLegsStopTogether(t *testing.T) {
 			m := pubKeyTestManager(t)
 			source, relaySource := forwardTestLink(t)
 			relayTarget, target := forwardTestLink(t)
-			relayTarget.PublicKey = "target"
-			relayTarget.Status = Online
-			relaySource.PublicKey = "source"
-			relaySource.Status = Online
+			sourceKey, targetKey := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+			relayTarget.PublicKey = targetKey
+			relaySource.PublicKey = sourceKey
 			relayTarget.grpcClient = &relayIncomingAck{relayTarget.grpcClient}
-			m.jetty["source"] = relaySource
-			m.jetty["target"] = relayTarget
-			f := &Forward{Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: "127.0.0.1:0"}}
+			m.jetty[sourceKey] = relaySource
+			m.jetty[targetKey] = relayTarget
+			f := &Forward{relay: true, Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: "127.0.0.1:0"}}
 			id, err := source.StartForward(f)
 			if err != nil {
 				t.Fatal(err)
 			}
 			first, _ := relaySource.GetForwardByID(id)
 			defer first.Stop()
-			if _, err := (&jettyControlServer{info: relaySource}).ToRelayRequest(context.Background(), &jetty_grpc.RelayRequest{ForwardId: id, ToPubKey: "target", RequireDirect: true}); err != nil {
+			if _, err := (&jettyControlServer{info: relaySource}).ToRelayRequest(context.Background(), &jetty_grpc.RelayRequest{ForwardId: id, ToPubKey: targetKey, RequireDirect: true}); err != nil {
 				t.Fatal(err)
 			}
 			second := target.snapshotForwards()[0]
 			defer second.Stop()
 			row, _ := m.connectionMapSnapshot()
 			sessions := row.GetRelaySessions()
-			if len(sessions) != 1 || sessions[0].GetSourcePubKey() != "source" || sessions[0].GetTargetPubKey() != "target" || sessions[0].GetSourceForwardId() != id || sessions[0].GetTargetForwardId() != second.UUID {
+			if len(sessions) != 1 || sessions[0].GetSourcePubKey() != sourceKey || sessions[0].GetTargetPubKey() != targetKey || sessions[0].GetSourceForwardId() != id || sessions[0].GetTargetForwardId() != second.UUID {
 				t.Fatalf("unexpected relay sessions: %v", sessions)
 			}
 			if side == "source" {
@@ -97,9 +97,11 @@ func TestForwardTCPDestinationFailureKeepsListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	permitTestForward(t, customer, master)
 	address := reserved.Addr().String()
+	listen := forwardTestListenAddr(t)
 	reserved.Close()
-	f := &Forward{Info: ForwardInfo{Proto: "tcp", LAddr: address, RAddr: "127.0.0.1:0"}}
+	f := &Forward{Info: ForwardInfo{Proto: "tcp", LAddr: address, RAddr: listen}}
 	id, err := customer.StartForward(f)
 	if err != nil {
 		t.Fatal(err)

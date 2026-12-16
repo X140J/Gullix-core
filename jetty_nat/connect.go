@@ -103,7 +103,7 @@ func (m *NatInfoManager) Connect(ctx context.Context, target string) error {
 		}
 	}
 	return connectTarget(ctx, target, func(ctx context.Context, addr net.Addr) error {
-		_, err := m.connectRelayIncoming(ctx, addr)
+		_, err := m.dialAndRegister(ctx, addr, "", nil)
 		return err
 	}, m.toPubKeyConnect, func(ctx context.Context, key string) error {
 		return m.autoRelayConnect(ctx, key, probeRelay, m.connectAutoRelay)

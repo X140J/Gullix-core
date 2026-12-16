@@ -31,7 +31,8 @@ func TestForwardStreamCancellationRemovesWaiter(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	info := &Info{ctx: ctx, Forwards: make(map[string]*Forward), quic: QuicConnection{DataStream: make(map[uint64]*quic.Stream), WaitStream: make(map[uint64]chan *quic.Stream)}}
-	info.setForward("waiting", &Forward{ctx: ctx, Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9"}})
+	info.authorized.Store(true)
+	info.setForward("waiting", &Forward{ctx: ctx, relay: true, Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9"}})
 	requestCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	done := make(chan error, 1)
@@ -71,8 +72,9 @@ func TestForwardStreamCancellationRemovesWaiter(t *testing.T) {
 
 func TestForwardUDPContextClosesActiveSession(t *testing.T) {
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	echo := forwardTestUDP(t)
-	f := &Forward{Info: ForwardInfo{Proto: "udp", LAddr: echo.LocalAddr().String(), RAddr: "127.0.0.1:0"}}
+	f := &Forward{Info: ForwardInfo{Proto: "udp", LAddr: echo.LocalAddr().String(), RAddr: forwardTestUDPListenAddr(t)}}
 	id, err := customer.StartForward(f)
 	if err != nil {
 		t.Fatal(err)

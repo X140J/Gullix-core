@@ -45,9 +45,10 @@ type AppConfig struct {
 	Tun        TunConfig        `ini:"TunConfig"`
 	FirstTime  bool             `ini:"FirstTime"`
 
-	Whitelist  map[string]string `ini:"-"`
-	TlsConfig  *tls.Config       `ini:"-"`
-	QuicConfig *quic.Config      `ini:"-"`
+	Whitelist       map[string]string         `ini:"-"`
+	peerPermissions map[string]peerPermission `ini:"-"`
+	TlsConfig       *tls.Config               `ini:"-"`
+	QuicConfig      *quic.Config              `ini:"-"`
 
 	mu sync.RWMutex `ini:"-"`
 }
@@ -182,6 +183,11 @@ func LoadConfig(filePath string) (*AppConfig, error) {
 		whitelist = make(map[string]string)
 	}
 	defaultConfig.Whitelist = whitelist
+	permissions, err := loadPeerPermissions(peerPermissionsPath)
+	if err != nil {
+		return nil, &ConfigError{Code: "CONFIG_READ", Path: peerPermissionsPath, Message: "对端权限配置无法读取", Cause: err}
+	}
+	defaultConfig.peerPermissions = permissions
 	if defaultConfig.Forward.On {
 		if _, err := loadForwardRules(defaultConfig.Forward.ForwardPath); err != nil {
 			return nil, err

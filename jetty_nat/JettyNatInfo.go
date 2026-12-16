@@ -78,6 +78,7 @@ type Info struct {
 	connectTime time.Time
 	Delay       time.Duration
 	activeTime  time.Duration
+	lastPunch   time.Time
 
 	Forwards        map[string]*Forward
 	forwardSetupMu  sync.Mutex
@@ -86,6 +87,13 @@ type Info struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	localApproved chan struct{}
+	authorized    atomic.Bool
+	authMu        sync.Mutex
+	peerInfoSent  bool
+	authChallenge []byte
+	authSignature string
 
 	mu          sync.Mutex
 	reconnectMu sync.Mutex
@@ -190,26 +198,25 @@ func (info *Info) SetDelay(t time.Duration) {
 	info.Delay = t
 }
 
-func (info *Info) checkInfo() (err error) {
-	// 错误由 register 的 defer 统一带上远端地址记录，这里不再重复打印。
-	return info.verifyRemoteIdentity()
-}
-
 func (info *Info) acceptInfo(ch chan error) (err error) {
 	defer func() {
 		ch <- err
 		close(ch)
 	}()
 
-	req, err := info.grpcClient.GetPeerInfo(context.Background(), nil)
+	ctx, cancel := context.WithTimeout(info.ctx, peerHandshakeTimeout)
+	defer cancel()
+	req, err := info.grpcClient.GetPeerInfo(ctx, &jetty_grpc.Null{})
 	if err != nil {
 		return err
-	} else if req.Success {
-		info.mu.Lock()
-		info.Name = req.Name
-		info.PublicKey = req.PublicKey
-		info.mu.Unlock()
 	}
+	if !req.GetSuccess() {
+		return errors.New("对方未提供握手身份")
+	}
+	info.mu.Lock()
+	info.Name = req.Name
+	info.PublicKey = req.PublicKey
+	info.mu.Unlock()
 	M, ok := NatInfoMgr.GetInfoByName(req.MasterName)
 	if ok {
 		info.mu.Lock()
@@ -218,6 +225,16 @@ func (info *Info) acceptInfo(ch chan error) (err error) {
 	}
 
 	return nil
+}
+
+func (info *Info) allowPunch(now time.Time) bool {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	if now.Sub(info.lastPunch) < 5*time.Second {
+		return false
+	}
+	info.lastPunch = now
+	return true
 }
 
 func (info *Info) GetConnectActiveTime() time.Duration {
@@ -241,8 +258,11 @@ func (info *Info) Remove() error {
 }
 
 func (info *Info) Close() error {
-	if info.tun != nil {
-		info.tun.Close()
+	info.mu.Lock()
+	activeTun := info.tun
+	info.mu.Unlock()
+	if activeTun != nil {
+		activeTun.Close()
 	}
 
 	err := info.quic.Conn.CloseWithError(0, "close")
@@ -455,89 +475,104 @@ func (info *Info) Reconnect() error {
 	return nil
 }
 
+func (info *Info) tunActive() bool {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	return info.tun != nil && info.tun.ctx.Err() == nil
+}
+
+func (info *Info) tunHostName() string {
+	// Node display names are remote input and are never part of hosts file syntax.
+	key := info.GetPubKey()
+	return "gx-" + key[:min(len(key), 32)] + ".gullix"
+}
+
 // StartTunMode 和用户开启一个网段的组网
 func (info *Info) StartTunMode() error {
-	ctx := info.ctx
-	logger.Sugar.Infof("尝试与 %s 开启组网", info.Name)
-	resp, err := info.grpcClient.DoTunMode(ctx,
-		&jetty_grpc.BaseRespown{Success: NatInfoMgr.Config.Tun.On})
+	m := GetManager()
+	if !info.peerAuthorized() || m == nil || m.Config == nil || !m.Config.allowsTunJoin(info.GetPubKey()) {
+		return errors.New("对端未获准使用 TUN 组网")
+	}
+	setupCtx, stopSetup := context.WithTimeout(info.ctx, 15*time.Second)
+	defer stopSetup()
+	resp, err := info.grpcClient.DoTunMode(setupCtx, &jetty_grpc.BaseRespown{Success: true})
 	if err != nil {
 		return err
 	}
-	if !resp.Success {
-		return errors.New("未同时开启 tun 模式")
+	if !resp.GetSuccess() {
+		return errors.New("对端未开启 TUN 或未允许本节点组网")
 	}
-	PeerName := info.GetName()
 
-	NatInfoMgr.tunMu.Lock()
-	defer NatInfoMgr.tunMu.Unlock()
-
-	stream, u, err := info.OpenDataStream()
+	if info.tunActive() {
+		return nil
+	}
+	peerName := info.tunHostName()
+	stream, id, err := info.openDataStream(setupCtx)
 	if err != nil {
 		return err
 	}
 
-	ctx2, cancel := context.WithCancel(ctx)
-
-	ipResp, err := info.grpcClient.StartTunMode(ctx2,
-		&jetty_grpc.DateStreamRespown{Id: u})
+	ctx, cancel := context.WithCancel(info.ctx)
+	context.AfterFunc(ctx, func() { abortDataStream(stream) })
+	committed := false
+	defer func() {
+		if !committed {
+			cancel()
+		}
+	}()
+	ipResp, err := info.grpcClient.StartTunMode(setupCtx, &jetty_grpc.DateStreamRespown{Id: id})
 	if err != nil {
-		cancel()
+		return err
+	}
+	clientIP, hostIP := ipResp.GetVirtualIP(), ipResp.GetGateway()
+	ipNet, err := validateTunNetwork(ipResp.GetCIDR(), clientIP, hostIP)
+	if err != nil {
+		return err
+	}
+	m.tunMu.Lock()
+	defer m.tunMu.Unlock()
+	if !m.Config.allowsTunJoin(info.GetPubKey()) {
+		return errors.New("对端未获准使用 TUN 组网")
+	}
+	if info.tunActive() {
+		return nil
+	}
+	localNetworks, err := getLocalIPv4Networks()
+	if err != nil {
+		return err
+	}
+	if overlapsAnyNetwork(ipNet, localNetworks) || overlapsAnyNetwork(ipNet, m.GetOccupiedIP()) {
+		return fmt.Errorf("对端分配的 TUN 网段 %s 与本地网段重叠", ipNet)
+	}
+	if err := setupCtx.Err(); err != nil {
 		return err
 	}
 
-	clientIP := ipResp.VirtualIP
-	if clientIP == "" {
-		cancel()
-		return fmt.Errorf("服务端未返回虚拟 IP")
-	}
-	logger.Sugar.Infof("从服务端获得虚拟 IP: %s", clientIP)
-
-	dev, err := tun.OpenTun(ctx2, PeerName, clientIP, ipResp.CIDR)
+	dev, err := tun.OpenTun(ctx, peerName, clientIP, ipNet.String())
 	if err != nil {
-		cancel()
 		return fmt.Errorf("创建 TUN 失败: %w", err)
 	}
-	logger.Sugar.Infof("已在 %s 开启 tun", clientIP)
-	hostIP := ipResp.Gateway
-
-	_ = tun.RemoveHost(PeerName)
-	err = tun.AddHost(hostIP, PeerName)
-	if err != nil {
-		cancel()
+	_ = tun.RemoveHost(peerName)
+	if err := tun.AddHost(hostIP, peerName); err != nil {
 		return err
 	}
-	logger.Sugar.Infof("已添加解析 %s -> %s", PeerName, hostIP)
-	SendNewCoreMsgCh(CoreMsg{Level: 0, Msg: fmt.Sprintf("已添加解析 %s -> %s", PeerName, hostIP)})
+	logger.Sugar.Infof("已添加解析 %s -> %s", peerName, hostIP)
+	SendNewCoreMsgCh(CoreMsg{Level: 0, Msg: fmt.Sprintf("已添加解析 %s -> %s", peerName, hostIP)})
 
+	m.AddOccupiedIP(ctx, ipNet)
+	info.SetTun(Tun{tunAddr: clientIP, dev: &dev, stream: stream, ctx: ctx, cancel: cancel})
+	committed = true
 	go func() {
-		if err := tunnel.Pipe(ctx2, dev, stream); err != nil {
+		defer cancel()
+		if err := tunnel.Pipe(ctx, dev, stream); err != nil {
 			logger.Sugar.Warnf("tunnel copy err: %s", err)
 		}
-		cancel()
 	}()
 	go func() {
-		<-ctx2.Done()
-		_ = dev.Close()
-		_ = tun.RemoveHost(PeerName)
-		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", PeerName)})
+		<-ctx.Done()
+		_ = tun.RemoveHost(peerName)
+		SendNewCoreMsgCh(CoreMsg{Level: 1, Msg: fmt.Sprintf("已与 %s 断开组网", peerName)})
 	}()
-
-	_, ipNet, err := net.ParseCIDR(ipResp.CIDR)
-	if err != nil {
-		cancel()
-		return err
-	}
-
-	NatInfoMgr.AddOccupiedIP(ctx2, ipNet)
-	info.SetTun(Tun{
-		tunAddr: clientIP,
-		dev:     &dev,
-		stream:  stream,
-		ctx:     ctx2,
-		cancel:  cancel,
-	})
-
 	return nil
 }
 

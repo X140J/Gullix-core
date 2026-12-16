@@ -30,7 +30,8 @@ func TestForwardStopCancelsBothEnds(t *testing.T) {
 	for _, side := range []string{"customer", "master"} {
 		t.Run(side, func(t *testing.T) {
 			customer, master := forwardTestLink(t)
-			f := &Forward{Name: "ctx-test", Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: "127.0.0.1:0"}}
+			permitTestForward(t, customer, master)
+			f := &Forward{Name: "ctx-test", Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: forwardTestUDPListenAddr(t)}}
 			id, err := customer.StartForward(f)
 			if err != nil {
 				t.Fatal(err)
@@ -75,6 +76,7 @@ func TestForwardSetupRollsBack(t *testing.T) {
 			parent, stop := context.WithCancel(context.Background())
 			defer stop()
 			info := &Info{ctx: parent, Forwards: make(map[string]*Forward)}
+			info.authorized.Store(true)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			r := &jetty_grpc.ForwardRequest{Forward: &jetty_grpc.ForwardServer{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: "127.0.0.1:0"}}

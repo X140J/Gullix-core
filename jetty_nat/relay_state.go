@@ -76,7 +76,7 @@ func (m *NatInfoManager) currentOnlinePeer(peer *Info) bool {
 
 func (m *NatInfoManager) connectThroughRelay(ctx context.Context, target string, relay *Info, requireDirect bool) error {
 	ingress := &relayIngress{manager: m, peer: target, via: relay.GetPubKey(), ready: make(chan *Info, 1)}
-	forward := &Forward{Name: "relay-" + target, Info: ForwardInfo{
+	forward := &Forward{Name: "relay-" + target, relay: true, Info: ForwardInfo{
 		LAddr: "127.0.0.1:" + m.Config.Common.ListenPort, RAddr: "127.0.0.1:0", Proto: "udp",
 	}, relayIngress: ingress}
 	uid, err := relay.startForward(ctx, forward)

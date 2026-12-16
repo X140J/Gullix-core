@@ -19,11 +19,46 @@ package JettyNat
 
 import (
 	"context"
+	"net"
+	"net/netip"
+	"sync"
 
 	"core/logger"
 
 	"github.com/quic-go/quic-go"
 )
+
+const (
+	maxPendingPeers      = 128
+	maxPendingPeersPerIP = 16
+)
+
+type pendingPeers struct {
+	mu    sync.Mutex
+	total int
+	byIP  map[netip.Addr]int
+}
+
+func (p *pendingPeers) acquire(ip netip.Addr) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.total >= maxPendingPeers || p.byIP[ip] >= maxPendingPeersPerIP {
+		return false
+	}
+	p.total++
+	p.byIP[ip]++
+	return true
+}
+
+func (p *pendingPeers) release(ip netip.Addr) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.total--
+	p.byIP[ip]--
+	if p.byIP[ip] == 0 {
+		delete(p.byIP, ip)
+	}
+}
 
 // HandleQuicListener 带有生命周期控制的 QUIC 监听主循环
 func HandleQuicListener(ctx context.Context, ls *quic.Listener) {
@@ -34,8 +69,9 @@ func HandleQuicListener(ctx context.Context, ls *quic.Listener) {
 		_ = ls.Close()
 	}()
 
+	pending := pendingPeers{byIP: make(map[netip.Addr]int)}
 	for {
-		conn, err := ls.Accept(context.Background())
+		conn, err := ls.Accept(ctx)
 		if err != nil {
 			select {
 			case <-ctx.Done():
@@ -47,7 +83,16 @@ func HandleQuicListener(ctx context.Context, ls *quic.Listener) {
 			}
 		}
 
+		var ip netip.Addr
+		if remote, ok := conn.RemoteAddr().(*net.UDPAddr); ok {
+			ip = remote.AddrPort().Addr().Unmap().WithZone("")
+		}
+		if !pending.acquire(ip) {
+			_ = conn.CloseWithError(429, "Too many pending peer connections")
+			continue
+		}
 		go func(c *quic.Conn) {
+			defer pending.release(ip)
 			remote := c.RemoteAddr().String()
 			_, err := NatInfoMgr.Register(c, 0, nil)
 			if err != nil {

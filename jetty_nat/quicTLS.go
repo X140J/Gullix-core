@@ -83,7 +83,7 @@ func GetQUICConfig() *quic.Config {
 		// 原来是 100000：单个连接即可要求对端为 10 万条流分配状态，
 		// 属于明确的放大式 DoS 面，这里收敛到业务实际需要的量级。
 		MaxIncomingStreams:    4096,
-		MaxIncomingUniStreams: 0,
+		MaxIncomingUniStreams: -1,
 	}
 
 	return cfg

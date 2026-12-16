@@ -24,6 +24,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -40,8 +41,8 @@ type pubKeyTestClient struct {
 	incoming atomic.Int32
 }
 
-func (c *pubKeyTestClient) StartForward(context.Context, *jetty_grpc.ForwardRequest, ...grpc.CallOption) (*jetty_grpc.ForwardRespown, error) {
-	return &jetty_grpc.ForwardRespown{ForwardId: []byte("relay-forward")}, nil
+func (c *pubKeyTestClient) StartForward(_ context.Context, request *jetty_grpc.ForwardRequest, _ ...grpc.CallOption) (*jetty_grpc.ForwardRespown, error) {
+	return &jetty_grpc.ForwardRespown{ForwardId: []byte(request.ForwardId), RAddr: "127.0.0.1:9"}, nil
 }
 
 func (c *pubKeyTestClient) ToRelayRequest(context.Context, *jetty_grpc.RelayRequest, ...grpc.CallOption) (*jetty_grpc.BaseRespown, error) {
@@ -138,7 +139,7 @@ func TestToPubKeyConnectExcludesRelayCandidates(t *testing.T) {
 	direct, relay := &pubKeyTestClient{}, &pubKeyTestClient{}
 	m.jetty["direct"] = pubKeyTestInfo("direct", false, direct)
 	m.jetty["relay"] = pubKeyTestInfo("relay", true, relay)
-	if err := m.ToPubKeyConnect("missing"); err == nil {
+	if err := m.ToPubKeyConnect(strings.Repeat("11", authPublicKeySize)); err == nil {
 		t.Fatal("unexpected discovery success")
 	}
 	if relay.probes.Load() != 0 {
@@ -164,11 +165,12 @@ func TestJettyPubConnectStillAdvertisesDirectTarget(t *testing.T) {
 func TestToPubKeyConnectDoesNotReconnectOfflineRelayTarget(t *testing.T) {
 	m := pubKeyTestManager(t)
 	client := &pubKeyTestClient{}
-	target := pubKeyTestInfo("target", true, &pubKeyTestClient{})
+	key := strings.Repeat("22", authPublicKeySize)
+	target := pubKeyTestInfo(key, true, &pubKeyTestClient{})
 	target.Status = Offline
-	m.jetty["target"] = target
+	m.jetty[key] = target
 	m.jetty["direct"] = pubKeyTestInfo("direct", false, client)
-	if err := m.ToPubKeyConnect("target"); err == nil {
+	if err := m.ToPubKeyConnect(key); err == nil {
 		t.Fatal("unexpected discovery success")
 	}
 	if client.probes.Load() != 1 {

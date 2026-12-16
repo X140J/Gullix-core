@@ -30,10 +30,11 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"uuid"
 
 	"github.com/quic-go/quic-go"
-	"uuid"
 )
 
 const (
@@ -49,6 +50,8 @@ type Forward struct {
 	cancel       context.CancelFunc
 	ctx          context.Context
 	relayIngress *relayIngress
+	relay        bool
+	relayClaimed atomic.Bool
 }
 
 // forwardLog 标明地址所在节点：RAddr 是监听端入口，LAddr 是目标端服务。
@@ -104,13 +107,16 @@ func (info *Info) startForward(ctx context.Context, data *Forward) (string, erro
 	if data == nil || info.ctx == nil || info.grpcClient == nil {
 		return "", errors.New("转发参数或节点未初始化")
 	}
+	if err := info.checkForwardDial(data); err != nil {
+		return "", err
+	}
 	data.ctx, data.cancel = context.WithCancel(info.ctx)
 	data.Target = info
 	data.UUID = uuid.New().String()
 	// 在对端开始接收流量前发布不可变的临时记录。最终地址通过新记录发布，
 	// 避免更新地址时与已进入的反向 ForwardStream 竞争。
 	pending := &Forward{UUID: data.UUID, Target: info, Name: data.Name, Master: data.Master,
-		Info: data.Info, ctx: data.ctx, cancel: data.cancel, relayIngress: data.relayIngress}
+		Info: data.Info, ctx: data.ctx, cancel: data.cancel, relayIngress: data.relayIngress, relay: data.relay}
 	info.setForward(pending.UUID, pending)
 	defer pending.StopRegistration()
 	setupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -124,14 +130,13 @@ func (info *Info) startForward(ctx context.Context, data *Forward) (string, erro
 		info.stopRemoteForward(data.UUID)
 		return "", err
 	}
-	if r == nil || len(r.ForwardId) == 0 {
-		logger.Sugar.Errorf("%s | 原因=对端未返回转发 ID", data.forwardLog("启用失败"))
+	if string(r.GetForwardId()) != data.UUID || data.relay && !relayLoopback(r.GetRAddr()) {
 		data.Stop()
 		info.stopRemoteForward(data.UUID)
-		return "", errors.New("未返回转发 ID")
+		return "", errors.New("对端返回的转发 ID 或中继监听地址无效")
 	}
 
-	uid := string(r.ForwardId)
+	uid := data.UUID
 	if r.RAddr != "" {
 		data.Info.RAddr = r.RAddr
 	}

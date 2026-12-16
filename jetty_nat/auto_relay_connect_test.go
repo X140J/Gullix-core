@@ -34,18 +34,19 @@ func TestAutoRelayRequestRejectsIndirectOrMissingTarget(t *testing.T) {
 	caller := pubKeyTestInfo("source", false, &pubKeyTestClient{})
 	m.jetty["source"] = caller
 	server := &jettyControlServer{info: caller}
+	targetKey := strings.Repeat("ab", 32)
 	for _, state := range []string{"missing", "Offline", "relayed"} {
 		t.Run(state, func(t *testing.T) {
-			target := pubKeyTestInfo("target", state == "relayed", &pubKeyTestClient{})
+			target := pubKeyTestInfo(targetKey, state == "relayed", &pubKeyTestClient{})
 			if state == "Offline" {
 				target.Status = Offline
 			}
 			if state != "missing" {
-				m.jetty["target"] = target
+				m.jetty[targetKey] = target
 			} else {
-				delete(m.jetty, "target")
+				delete(m.jetty, targetKey)
 			}
-			_, err := server.ToRelayRequest(context.Background(), &jetty_grpc.RelayRequest{ToPubKey: "target", RequireDirect: true})
+			_, err := server.ToRelayRequest(context.Background(), &jetty_grpc.RelayRequest{ToPubKey: targetKey, RequireDirect: true})
 			if err == nil || !strings.Contains(err.Error(), "直连") {
 				t.Fatalf("expected direct-target guard before discovery/forwarding, got %v", err)
 			}
@@ -66,8 +67,8 @@ func (c *autoRelayTestClient) Test(context.Context, *jetty_grpc.BaseRespown, ...
 func (c *autoRelayTestClient) AutoRelayConnect(_ context.Context, r *jetty_grpc.AutoRelayConnectRequest, _ ...grpc.CallOption) (*jetty_grpc.AutoRelayConnectRespown, error) {
 	return &jetty_grpc.AutoRelayConnectRespown{ToPubKey: r.ToPubKey, TargetRttNs: int64(c.targetRTT)}, nil
 }
-func (c *autoRelayTestClient) StartForward(context.Context, *jetty_grpc.ForwardRequest, ...grpc.CallOption) (*jetty_grpc.ForwardRespown, error) {
-	return &jetty_grpc.ForwardRespown{ForwardId: []byte("auto-forward")}, nil
+func (c *autoRelayTestClient) StartForward(_ context.Context, request *jetty_grpc.ForwardRequest, _ ...grpc.CallOption) (*jetty_grpc.ForwardRespown, error) {
+	return &jetty_grpc.ForwardRespown{ForwardId: []byte(request.ForwardId), RAddr: "127.0.0.1:9"}, nil
 }
 func (c *autoRelayTestClient) ToRelayRequest(ctx context.Context, r *jetty_grpc.RelayRequest, _ ...grpc.CallOption) (*jetty_grpc.BaseRespown, error) {
 	return c.request(ctx, r)
@@ -80,6 +81,7 @@ func (c *autoRelayTestClient) StopForward(context.Context, *jetty_grpc.ForwardRe
 func TestAutoRelayConnectPublicPath(t *testing.T) {
 	m := pubKeyTestManager(t)
 	m.Config.Key.PublicKey = strings.Repeat("aa", 32)
+	m.Config.Common.ListenPort = "5502"
 	target := strings.Repeat("bb", 32)
 	var attempts []string
 	for i, key := range []string{strings.Repeat("11", 32), strings.Repeat("22", 32)} {
@@ -106,7 +108,9 @@ func TestAutoRelayConnectPublicPath(t *testing.T) {
 			forward.relayIngress.ready <- peer
 			return &jetty_grpc.BaseRespown{Success: true}, nil
 		}
-		m.jetty[key] = &Info{PublicKey: key, Status: Online, grpcClient: client, ctx: m.ctx, Forwards: make(map[string]*Forward)}
+		peer := &Info{PublicKey: key, Status: Online, grpcClient: client, ctx: m.ctx, Forwards: make(map[string]*Forward)}
+		peer.authorized.Store(true)
+		m.jetty[key] = peer
 	}
 	if err := m.AutoRelayConnect(target); err != nil {
 		t.Fatal(err)

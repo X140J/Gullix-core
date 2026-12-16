@@ -20,8 +20,10 @@ package JettyNat
 import (
 	"context"
 	"core/tun"
+	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"sync"
 )
 
@@ -363,4 +365,23 @@ func uint32ToIPv4(value uint32) net.IP {
 		byte(value>>8),
 		byte(value),
 	).To4()
+}
+
+const (
+	tunSupernet   = "10.240.0.0/16"
+	tunPoolPrefix = 24
+)
+
+func validateTunNetwork(cidr, clientIP, gateway string) (*net.IPNet, error) {
+	prefix, err := netip.ParsePrefix(cidr)
+	if err != nil || prefix.Bits() != tunPoolPrefix || prefix != prefix.Masked() || !netip.MustParsePrefix(tunSupernet).Contains(prefix.Addr()) {
+		return nil, fmt.Errorf("对端返回了无效的 TUN 网段 %q", cidr)
+	}
+	client, clientErr := netip.ParseAddr(clientIP)
+	host, hostErr := netip.ParseAddr(gateway)
+	if clientErr != nil || hostErr != nil || !prefix.Contains(client) || !prefix.Contains(host) || client == host ||
+		client.As4()[3] == 0 || client.As4()[3] == 255 || host.As4()[3] == 0 || host.As4()[3] == 255 {
+		return nil, errors.New("对端返回了无效的 TUN 主机地址")
+	}
+	return &net.IPNet{IP: prefix.Addr().AsSlice(), Mask: net.CIDRMask(tunPoolPrefix, 32)}, nil
 }

@@ -151,6 +151,9 @@ func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey stri
 	if err := requestCtx.Err(); err != nil {
 		return err
 	}
+	if !isAutoConnPubKey(pubKey) || pubKey == m.Config.Key.PublicKey {
+		return errors.New("目标公钥无效或属于本机")
+	}
 	info, ok := m.GetInfoByPubKey(pubKey)
 	if ok && info != nil && !info.IsRelay() {
 		if info.GetStatus() == Online {
@@ -158,7 +161,7 @@ func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey stri
 			return errors.New(fmt.Sprintf("目标已经连接: %s", info.Name))
 		}
 		if info.Addr != nil {
-			_, err := m.connectRelayIncoming(requestCtx, info.Addr)
+			_, err := m.dialAndRegister(requestCtx, info.Addr, pubKey, nil)
 			return err
 		}
 	}
@@ -208,7 +211,7 @@ func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey stri
 		if err != nil {
 			return fmt.Errorf("对端回报的地址 %q 无法解析: %w", addr, err)
 		}
-		_, err = m.connectRelayIncoming(requestCtx, ad)
+		_, err = m.dialAndRegister(requestCtx, ad, pubKey, nil)
 		if err != nil {
 			return err
 		}
@@ -226,7 +229,7 @@ func (m *NatInfoManager) toPubKeyConnect(requestCtx context.Context, pubKey stri
 			if err != nil {
 				return fmt.Errorf("对端回报的地址 %q 无法解析: %w", addr, err)
 			}
-			_, err = m.connectRelayIncoming(requestCtx, ad)
+			_, err = m.dialAndRegister(requestCtx, ad, pubKey, nil)
 			return err
 		default:
 			return fmt.Errorf("公钥发现失败：没有在线节点认识目标 %s（目标可能离线或未开启自动连接）", pubKey)

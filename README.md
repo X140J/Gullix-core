@@ -215,6 +215,12 @@ core asks the operator to approve the connection (default timeout 30 s,
 whitelist. If nobody is subscribed, or the request times out, the peer is
 rejected.
 
+### Upgrade peer connections
+
+Upgrade both endpoints and any relay nodes. Peer connections now use a signed
+proof bound to the current QUIC session, so older builds that sign the raw
+challenge must also be upgraded.
+
 ### Expose a TCP service to a peer
 
 Node B runs a service on `127.0.0.1:25565` and advertises it in
@@ -239,12 +245,17 @@ On          = true
 ForwardPath = ./config/forward
 ```
 
-Peer A lists the advertised services with `GetOnForwardServers`, then opens a
-forwarding session with `StartForwardByName`: `InfoName` is the peer name on A,
-`Forward.RAddr` is the local listening address on A, and `Forward.LAddr` is the
-target service address on B. `tcp` and `udp` are supported; sessions can be
-listed (`GetInfoForwards`), stopped (`StopOnForwardServer`) or removed
-(`DeleteForward`).
+Enable forwarding on both nodes and put each peer's public key in the other
+node's `config/whitelist`. If A should connect to B's service through
+`127.0.0.1:25565` on A, grant `forward_dial` for `127.0.0.1:25565/tcp` to A's
+key on B and `forward_listen` for the same endpoint to B's key on A. See
+[Peer permissions](#peer-permissions) for the file format.
+
+On B, call `StartForwardByName` with A as `InfoName`. Set `Forward.LAddr` to
+B's service address and `Forward.RAddr` to A's listening address. The node
+that starts the forward dials `LAddr`, and its peer binds `RAddr`. Both TCP
+and UDP use the same authorization rules. Use `GetInfoForwards` to list
+sessions and `StopOnForwardServer` or `DeleteForward` to end them.
 
 ### TUN mode
 
@@ -262,9 +273,10 @@ Gateway     = 192.168.90.1
 CopyNetWork = false
 ```
 
-After connecting to a peer, call `StartTunMode` with the peer name. Each peer gets
-an address from `IPPool`; route installation and `/etc/hosts` updates need
-additional privileges.
+Set `tun_join` for the other node's whitelisted public key on both endpoints.
+Connect to the peer and call `StartTunMode` with its name. The receiving node
+allocates a `/24` from `10.240.0.0/16`. The host alias uses the peer's public
+key as `gx-<first 32 hex characters>.gullix`.
 
 ### Relay fallback
 
@@ -347,7 +359,7 @@ CopyNetWork = false
 | `CommonConfig` | `CoreGRPCAddr` | `127.0.0.1:9000` | gRPC listen address; must be a loopback address |
 | `CommonConfig` | `listenPort` | `5502` | QUIC UDP port for peer traffic |
 | `CommonConfig` | `name` | `null` | Unique node name used by peers and the UI |
-| `CommonConfig` | `WhiteListMode` | `true` | Only whitelisted public keys may connect |
+| `CommonConfig` | `WhiteListMode` | `false` | Require a whitelist entry or interactive approval |
 | `CommonConfig` | `AuthApproveTimeout` | `30` | Seconds to wait for external approval; `<= 0` uses the default |
 | `CommonConfig` | `DaemonAddr` | `127.0.0.1:6700` | Reserved/legacy field; the current core listens only on `CoreGRPCAddr` |
 | `LighthouseConfig` | `AutoConnect` | `true` | Connect to the lighthouse on startup |
@@ -367,11 +379,36 @@ Companion files (all ignored by git):
 | File | Format |
 | --- | --- |
 | `config/whitelist` | `<pubkey> = <note>` per line, `#` comments |
+| `config/peer-permissions.json` | Per-peer forwarding and TUN grants |
 | `config/autoconn` | `<pubkey|host:port> = <note>` per line, tried at startup |
 | `config/forward` | JSON object of forwarding servers (`name`, `notice`, `lAddr`, `proto`) |
 
 Startup failures use typed `ConfigError` codes: `CONFIG_MISSING`, `CONFIG_READ`,
 `CONFIG_PARSE`, `CONFIG_INVALID`. Error text never includes private keys.
+
+### Peer permissions
+
+The core reads `config/peer-permissions.json` at startup. Restart the core
+after editing it. Replace the example key with a lowercase hexadecimal public
+key from `config/whitelist`. A missing file or grant leaves the corresponding
+permission disabled, including when `WhiteListMode = false`.
+
+```json
+{
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef": {
+    "tun_join": true,
+    "forward_dial": [
+      { "network": "127.0.0.1/32", "protocol": "tcp", "port_start": 25565, "port_end": 25565 }
+    ],
+    "forward_listen": [
+      { "network": "127.0.0.1/32", "protocol": "tcp", "port_start": 25565, "port_end": 25565 }
+    ]
+  }
+}
+```
+
+Use numeric addresses or CIDR prefixes, `tcp`, `udp` or `any`, and inclusive
+port bounds from 1 to 65535.
 
 ## gRPC API
 

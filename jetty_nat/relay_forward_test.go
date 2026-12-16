@@ -58,20 +58,21 @@ func forwardTestLink(t *testing.T) (*Info, *Info) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	makeInfo := func(conn *quic.Conn) *Info {
-		i := &Info{ctx: ctx, Forwards: make(map[string]*Forward), quic: QuicConnection{
+	makeInfo := func(conn *quic.Conn, key string) *Info {
+		i := &Info{ctx: ctx, PublicKey: key, Status: Online, Forwards: make(map[string]*Forward), quic: QuicConnection{
 			Conn: conn, DataStream: make(map[uint64]*quic.Stream), WaitStream: make(map[uint64]chan *quic.Stream),
 		}}
+		i.authorized.Store(true)
 		t.Cleanup(func() { _ = conn.CloseWithError(0, "test complete") })
 		accepted := make(chan struct{})
 		go func() { defer close(accepted); i.AcceptDataStream(make(chan error, 1)) }()
 		t.Cleanup(func() { _ = conn.CloseWithError(0, "test complete"); <-accepted })
 		return i
 	}
-	a, b := makeInfo(client), makeInfo(server)
+	a, b := makeInfo(client, "client"), makeInfo(server, "server")
 	connect := func(local, remote *Info) {
 		lis := bufconn.Listen(1024 * 1024)
-		s := grpc.NewServer()
+		s := grpc.NewServer(grpc.UnaryInterceptor(remote.requirePeerApproval), grpc.StreamInterceptor(remote.requirePeerStreamApproval))
 		jetty_grpc.RegisterControlServiceServer(s, &jettyControlServer{info: remote})
 		go func() { _ = s.Serve(lis) }()
 		t.Cleanup(func() { s.Stop(); _ = lis.Close() })
@@ -96,6 +97,32 @@ func forwardTestLink(t *testing.T) (*Info, *Info) {
 	return a, b
 }
 
+func permitTestForward(t *testing.T, customer, master *Info) {
+	t.Helper()
+	previous := GetManager()
+	rule := []forwardPermissionRule{{Network: "127.0.0.1/32", Protocol: "any", PortStart: 1, PortEnd: 65535}}
+	cfg := &AppConfig{
+		Forward:   ForwardConfig{On: true},
+		Whitelist: map[string]string{customer.GetPubKey(): "customer", master.GetPubKey(): "master"},
+		peerPermissions: map[string]peerPermission{
+			customer.GetPubKey(): {ForwardDial: rule},
+			master.GetPubKey():   {ForwardListen: rule},
+		},
+	}
+	SetManager(&NatInfoManager{Config: cfg})
+	t.Cleanup(func() { SetManager(previous) })
+}
+
+func forwardTestListenAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return ln.Addr().String()
+}
+
 func forwardTestUDP(t *testing.T) *net.UDPConn {
 	t.Helper()
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -106,9 +133,19 @@ func forwardTestUDP(t *testing.T) *net.UDPConn {
 	return c
 }
 
+func forwardTestUDPListenAddr(t *testing.T) string {
+	t.Helper()
+	ln := forwardTestUDP(t)
+	addr := ln.LocalAddr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return addr
+}
+
 func forwardTestHop(t *testing.T, customer, master *Info, destination string) string {
 	t.Helper()
-	id, err := customer.StartForward(&Forward{Name: "relay-test", Info: ForwardInfo{LAddr: destination, RAddr: "127.0.0.1:0", Proto: "udp"}})
+	id, err := customer.StartForward(&Forward{Name: "relay-test", relay: true, Info: ForwardInfo{LAddr: destination, RAddr: "127.0.0.1:0", Proto: "udp"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +213,7 @@ func TestForwardStreamAcknowledgesBeforeFirstUDPFrame(t *testing.T) {
 	customer, master := forwardTestLink(t)
 	echo := forwardTestUDP(t)
 	id := "rpc-ordering"
-	customer.setForward(id, &Forward{Info: ForwardInfo{Proto: "udp", LAddr: echo.LocalAddr().String()}})
+	customer.setForward(id, &Forward{relay: true, Info: ForwardInfo{Proto: "udp", LAddr: echo.LocalAddr().String(), RAddr: "127.0.0.1:0"}})
 	stream, streamID, err := master.OpenDataStream()
 	if err != nil {
 		t.Fatal(err)

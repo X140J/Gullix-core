@@ -30,16 +30,21 @@ import (
 
 	"github.com/quic-go/quic-go"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func (info *Info) AcceptDataStream(ch1 chan error) {
+	pendingHeaders := make(chan struct{}, 4)
 	for {
-		stream, err := info.quic.Conn.AcceptStream(context.Background())
+		stream, err := info.quic.Conn.AcceptStream(info.ctx)
 		if err != nil {
 			var appErr *quic.ApplicationError
 			var idleErr *quic.IdleTimeoutError
 			var resetErr *quic.StatelessResetError
 			switch {
+			case errors.Is(err, context.Canceled):
+				return
 			case errors.Is(err, io.EOF):
 				logger.Sugar.Infof("QUIC 接受流已退出（连接正常结束）")
 			case errors.As(err, &appErr):
@@ -59,69 +64,105 @@ func (info *Info) AcceptDataStream(ch1 chan error) {
 			return
 		}
 
+		pending := !info.peerAuthorized()
+		if pending {
+			select {
+			case pendingHeaders <- struct{}{}:
+			default:
+				abortDataStream(stream)
+				continue
+			}
+		}
 		go func(s *quic.Stream) {
-			header := make([]byte, 1)
-			_, err := io.ReadFull(s, header)
-			if err != nil {
-				s.Close()
+			if pending {
+				defer func() { <-pendingHeaders }()
+			}
+			_ = s.SetReadDeadline(time.Now().Add(peerHandshakeTimeout))
+			var header [1]byte
+			if _, err := io.ReadFull(s, header[:]); err != nil {
+				abortDataStream(s)
 				return
 			}
 
 			if header[0] == 0x01 {
+				info.mu.Lock()
+				if info.quic.ControlStream != nil {
+					info.mu.Unlock()
+					abortDataStream(s)
+					return
+				}
 				info.quic.ControlStream = s
+				info.mu.Unlock()
+				_ = s.SetReadDeadline(time.Time{})
 				logger.Sugar.Infoln("[INFO] 成功接受 Control stream (gRPC模式):", s.StreamID())
 
 				conn := &QuicStreamConn{Stream: s, Session: info.quic.Conn}
 				lis := NewSingleConnListener(conn)
 
-				grpcServer := grpc.NewServer()
+				grpcServer := grpc.NewServer(
+					grpc.UnaryInterceptor(info.requirePeerApproval),
+					grpc.StreamInterceptor(info.requirePeerStreamApproval),
+					grpc.MaxConcurrentStreams(128),
+				)
+				context.AfterFunc(info.ctx, grpcServer.Stop)
 				jetty_grpc.RegisterControlServiceServer(grpcServer, &jettyControlServer{
 					info: info,
 				})
 
 				go func() {
-					if err := grpcServer.Serve(lis); err != nil && err.Error() != "listener closed" {
+					if err := grpcServer.Serve(lis); err != nil && info.ctx.Err() == nil && !errors.Is(err, grpc.ErrServerStopped) {
 						logger.Sugar.Errorf("控制流 gRPC 引擎退出: %v", err)
 					}
 				}()
 
-				if info.Mod != 0 && info.grpcClient == nil {
+				if info.Mod != 0 {
 					go func() {
-						// 稍微等 100ms，确保对方的 AcceptDataStream 已经完全就绪
-						time.Sleep(100 * time.Millisecond)
-						err := info.EstablishControlClient()
-						if err != nil {
-							logger.Sugar.Errorf("被动端反向建立 gRPC 客户端失败 (远端=%s): %v", info.GetName(), err)
+						if err := info.EstablishControlClient(); err != nil {
 							ch1 <- err
 							return
 						}
-						logger.Sugar.Infoln("[INFO] 被动端已成功建立反向 gRPC Client！")
-						go func() {
-							err := info.acceptInfo(ch1)
-							if err != nil {
-								logger.Sugar.Errorf("读取对端节点信息失败 (远端=%s): %v", info.GetName(), err)
-							}
-						}()
+						if err := info.acceptInfo(ch1); err != nil {
+							logger.Sugar.Errorf("读取对端节点信息失败 (远端=%s): %v", info.GetName(), err)
+						}
 					}()
 				}
-			} else if header[0] == 0x02 {
-				idBuf := make([]byte, 8)
-				_, err := io.ReadFull(s, idBuf)
-				if err != nil {
-					s.Close()
+			} else if header[0] == 0x02 && info.peerAuthorized() {
+				var idBuf [8]byte
+				if _, err := io.ReadFull(s, idBuf[:]); err != nil {
+					abortDataStream(s)
 					return
 				}
-
-				id := binary.BigEndian.Uint64(idBuf)
-				logger.Sugar.Infof("接受数据流 User: %s ID: %v", info.Name, id)
-
-				info.deliverDataStream(id, s)
+				_ = s.SetReadDeadline(time.Time{})
+				info.deliverDataStream(binary.BigEndian.Uint64(idBuf[:]), s)
 			} else {
-				logger.Sugar.Warnf("收到未知流协议头: %x", header[0])
-				s.Close()
+				abortDataStream(s)
 			}
 		}(stream)
 	}
+}
+
+func (info *Info) peerAuthorized() bool {
+	return info != nil && info.authorized.Load() && info.ctx != nil && info.ctx.Err() == nil
+}
+
+func (info *Info) requirePeerApproval(ctx context.Context, request any, method *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	switch method.FullMethod {
+	case jetty_grpc.ControlService_GetPeerInfo_FullMethodName,
+		jetty_grpc.ControlService_AuthChallenge_FullMethodName,
+		jetty_grpc.ControlService_AwaitPeerApproval_FullMethodName:
+	default:
+		if !info.peerAuthorized() {
+			return nil, status.Error(codes.FailedPrecondition, "对端身份尚未准入")
+		}
+	}
+	return handler(ctx, request)
+}
+
+func (info *Info) requirePeerStreamApproval(service any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	if !info.peerAuthorized() {
+		return status.Error(codes.FailedPrecondition, "对端身份尚未准入")
+	}
+	return handler(service, stream)
 }
 
 func (info *Info) OpenDataStream() (*quic.Stream, uint64, error) {

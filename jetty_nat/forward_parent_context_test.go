@@ -26,10 +26,11 @@ import (
 
 func TestForwardNodeCancellationRemovesTargetRegistration(t *testing.T) {
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	nodeCtx, cancel := context.WithCancel(customer.ctx)
 	defer cancel()
 	customer.ctx = nodeCtx
-	f := &Forward{Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: "127.0.0.1:0"}}
+	f := &Forward{Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: forwardTestUDPListenAddr(t)}}
 	id, err := customer.StartForward(f)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +49,8 @@ func TestForwardNodeCancellationRemovesTargetRegistration(t *testing.T) {
 
 func TestForwardStopAtCancellationRecordLimitStillStops(t *testing.T) {
 	customer, master := forwardTestLink(t)
-	f := &Forward{Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: "127.0.0.1:0"}}
+	permitTestForward(t, customer, master)
+	f := &Forward{Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: forwardTestUDPListenAddr(t)}}
 	id, err := customer.StartForward(f)
 	if err != nil {
 		t.Fatal(err)

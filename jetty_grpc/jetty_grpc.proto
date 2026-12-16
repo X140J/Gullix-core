@@ -185,9 +185,10 @@ service ControlService {
   rpc SendCommand(ControlMsg) returns (ControlMsg);
   rpc Test(BaseRespown) returns (BaseRespown);
   rpc GetPeerInfo(Null) returns (GetPeerInfoRespown);
-  // 返回本节点的构建版本，任何已建立控制连接的节点都可以查询。
+  // 返回本节点的构建版本，已通过身份校验和准入的节点可以查询。
   rpc GetVersion(Null) returns (VersionInfo);
   rpc AuthChallenge(AuthChallengeRequest) returns (AuthChallengeRespown);
+  rpc AwaitPeerApproval(Null) returns (BaseRespown);
   rpc ToJettyConnect(ToJettyConnectRequest) returns (ToJettyConnectRespown);
   rpc JettyConnectIncoming(JettyConnectIncomingRequest) returns (JettyConnectIncomingRespown);
   rpc GetConnections(Null) returns (GetConnectionsRespown);

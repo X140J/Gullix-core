@@ -339,10 +339,10 @@ func (m *NatInfoManager) CloseByName(name string) {
 }
 
 func (m *NatInfoManager) Register(conn *quic.Conn, mod int, master *Info) (info *Info, err error) {
-	return m.register(conn, mod, master, nil)
+	return m.register(conn, mod, master, "", nil)
 }
 
-func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *relayPath) (info *Info, err error) {
+func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, expectedKey string, path *relayPath) (info *Info, err error) {
 	defer func() {
 		if err != nil {
 			// 这里记录了拒绝的完整原因：握手/鉴权/审批/超时都在 err 里，日志不再只有一句"已拒绝连接"。
@@ -374,6 +374,8 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 			cancel()
 		}
 	}()
+	stopCancel := context.AfterFunc(conn.Context(), cancel)
+	context.AfterFunc(ctx, func() { stopCancel() })
 	remoteAddr := conn.RemoteAddr()
 	remoteID := remoteAddr.String()
 	if path == nil && mod == 0 {
@@ -396,8 +398,9 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 		},
 		Forwards: make(map[string]*Forward),
 
-		ctx:    ctx,
-		cancel: cancel,
+		ctx:           ctx,
+		cancel:        cancel,
+		localApproved: make(chan struct{}),
 	}
 
 	ch := make(chan error, 1)
@@ -413,21 +416,32 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 			info.SetStatus(Offline)
 			return info, err
 		}
+	case <-ctx.Done():
+		return info, ctx.Err()
 	case <-time.After(15 * time.Second):
 		info.SetStatus(Offline)
 		err = fmt.Errorf("连接 %s 超时：15 秒内未完成控制流与对端节点信息交换（对端可能拒绝、离线或控制流未就绪）", remoteID)
 		return info, err
 	}
 
-	err = info.checkInfo()
-	if err != nil {
+	if path != nil {
+		expectedKey = path.peer
+	}
+	if expectedKey != "" && expectedKey != info.GetPubKey() {
+		return info, errors.New("对端身份与请求公钥不匹配")
+	}
+	if err := info.verifyRemoteIdentity(m.Config); err != nil {
+		return info, err
+	}
+	close(info.localApproved)
+	if err := info.awaitRemoteApproval(m.Config); err != nil {
+		return info, err
+	}
+	if err := ctx.Err(); err != nil {
 		return info, err
 	}
 
 	if path != nil {
-		if path.peer != "" && path.peer != info.PublicKey {
-			return info, fmt.Errorf("中继对端身份不匹配")
-		}
 		if err := path.forward.context().Err(); err != nil {
 			return info, err
 		}
@@ -445,6 +459,7 @@ func (m *NatInfoManager) register(conn *quic.Conn, mod int, master *Info, path *
 	info.SetStatus(Online)
 
 	m.setInfo(info.PublicKey, info)
+	info.authorized.Store(true)
 	if path != nil && path.ready != nil {
 		select {
 		case path.ready <- info:

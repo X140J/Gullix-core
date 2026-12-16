@@ -35,12 +35,13 @@ func TestForwardStartupLogsIdentifyBothEnds(t *testing.T) {
 	logger.Sugar = zap.New(core).Sugar()
 	t.Cleanup(func() { logger.Sugar = previous })
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	customer.Name = "listener-node"
 	master.Name = "destination-node"
 
 	destination := forwardTestUDP(t).LocalAddr().String()
 	id, err := customer.StartForward(&Forward{
-		Name: "web", Info: ForwardInfo{Proto: "udp", LAddr: destination, RAddr: "127.0.0.1:0"},
+		Name: "web", Info: ForwardInfo{Proto: "udp", LAddr: destination, RAddr: forwardTestUDPListenAddr(t)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +84,8 @@ func TestForwardStartFailureLogIncludesRouteAndCause(t *testing.T) {
 	previous := logger.Sugar
 	logger.Sugar = zap.New(core).Sugar()
 	t.Cleanup(func() { logger.Sugar = previous })
-	customer, _ := forwardTestLink(t)
+	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	customer.Name = "listener-node"
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

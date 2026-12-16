@@ -203,6 +203,11 @@ connect 3f1c9a...e7
 可用 `AuthApproveTimeout` 调整）；审批结果可选择把该公钥写入白名单。无人订阅、
 超时或被拒绝，连接都会被拒绝。
 
+### 升级节点连接
+
+请同时升级连接两端和所用的中继节点。新版身份签名绑定当前 QUIC 会话，仍采用旧版
+挑战签名的节点需要一并升级。
+
 ### 向对端暴露 TCP 服务
 
 节点 B 在本机 `127.0.0.1:25565` 运行服务，并在 `config/forward` 中声明：
@@ -226,11 +231,15 @@ On          = true
 ForwardPath = ./config/forward
 ```
 
-节点 A 先通过 `GetOnForwardServers` 查看对端声明的服务，再用
-`StartForwardByName` 建立转发：`InfoName` 是 A 眼中的节点名，`Forward.RAddr`
-是 A 本机的监听地址，`Forward.LAddr` 是 B 上的目标服务地址。支持 `tcp` 与
-`udp`；会话可查询（`GetInfoForwards`）、停止（`StopOnForwardServer`）或删除
-（`DeleteForward`）。
+两端都要开启转发，并把对端公钥加入本机 `config/whitelist`。如果希望通过 A 上的
+`127.0.0.1:25565` 访问 B 的服务，在 B 给 A 的公钥授予 `127.0.0.1:25565/tcp`
+的 `forward_dial`，在 A 给 B 的公钥授予同一地址的 `forward_listen`。配置格式见
+[对端权限](#对端权限)。
+
+在 B 上调用 `StartForwardByName`，将 `InfoName` 设为 A 的节点名。`Forward.LAddr`
+填写 B 上的服务地址，`Forward.RAddr` 填写 A 上的监听地址。发起转发的一端负责拨号，
+对端负责监听。TCP 与 UDP 使用相同的权限规则。可用 `GetInfoForwards` 查询会话，
+用 `StopOnForwardServer` 或 `DeleteForward` 结束会话。
 
 ### TUN 模式
 
@@ -248,8 +257,9 @@ Gateway     = 192.168.90.1
 CopyNetWork = false
 ```
 
-与对端连接后，调用 `StartTunMode` 并传入节点名。每个节点从 `IPPool` 分配地址；
-写入路由和修改 `/etc/hosts` 都需要额外权限。
+两端都要为对方的白名单公钥设置 `tun_join`。连接对端后，调用 `StartTunMode` 并传入
+节点名。接收端从 `10.240.0.0/16` 分配一个 `/24` 网段。本机 hosts 别名使用对端公钥，
+格式为 `gx-<公钥前 32 个十六进制字符>.gullix`。
 
 ### 中继回退
 
@@ -325,7 +335,7 @@ CopyNetWork = false
 | `CommonConfig` | `CoreGRPCAddr` | `127.0.0.1:9000` | gRPC 监听地址，必须是回环地址 |
 | `CommonConfig` | `listenPort` | `5502` | 节点间 QUIC UDP 端口 |
 | `CommonConfig` | `name` | `null` | 节点名，对端与界面中显示，需唯一 |
-| `CommonConfig` | `WhiteListMode` | `true` | 仅允许白名单中的公钥接入 |
+| `CommonConfig` | `WhiteListMode` | `false` | 要求白名单记录或交互审批 |
 | `CommonConfig` | `AuthApproveTimeout` | `30` | 外部授权等待秒数，`<= 0` 使用默认值 |
 | `CommonConfig` | `DaemonAddr` | `127.0.0.1:6700` | 保留/兼容字段，当前核心只监听 `CoreGRPCAddr` |
 | `LighthouseConfig` | `AutoConnect` | `true` | 启动时连接灯塔 |
@@ -345,11 +355,35 @@ CopyNetWork = false
 | 文件 | 格式 |
 | --- | --- |
 | `config/whitelist` | 每行 `<公钥> = <备注>`，`#` 开头为注释 |
+| `config/peer-permissions.json` | 按公钥配置的转发和 TUN 权限 |
 | `config/autoconn` | 每行 `<公钥|host:port> = <备注>`，启动时尝试连接 |
 | `config/forward` | JSON 对象，转发服务项包含 `name`、`notice`、`lAddr`、`proto` |
 
 启动失败会返回带错误码的 `ConfigError`：`CONFIG_MISSING`、`CONFIG_READ`、
 `CONFIG_PARSE`、`CONFIG_INVALID`。错误文本不会包含私钥。
+
+### 对端权限
+
+核心启动时读取 `config/peer-permissions.json`，修改后需重启。把示例键替换为
+`config/whitelist` 中对端的小写十六进制公钥。缺少文件或相应授权项时，该权限默认关闭，
+`WhiteListMode = false` 时也适用。
+
+```json
+{
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef": {
+    "tun_join": true,
+    "forward_dial": [
+      { "network": "127.0.0.1/32", "protocol": "tcp", "port_start": 25565, "port_end": 25565 }
+    ],
+    "forward_listen": [
+      { "network": "127.0.0.1/32", "protocol": "tcp", "port_start": 25565, "port_end": 25565 }
+    ]
+  }
+}
+```
+
+地址支持数字 IP 或 CIDR。协议可填 `tcp`、`udp` 或 `any`，端口范围为 1 至 65535，
+包含两个边界。
 
 ## gRPC 接口
 

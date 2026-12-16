@@ -43,13 +43,15 @@ func (c *delayedForwardReply) StartForward(ctx context.Context, r *jetty_grpc.Fo
 
 func TestForwardLostCreateReplyRollsBackRemote(t *testing.T) {
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	delayed := &delayedForwardReply{ControlServiceClient: customer.grpcClient, created: make(chan string, 1)}
 	customer.grpcClient = delayed
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
+	listenAddr := forwardTestUDPListenAddr(t)
 	go func() {
-		_, err := customer.startForward(ctx, &Forward{Info: ForwardInfo{Proto: "udp", RAddr: "127.0.0.1:0", LAddr: "127.0.0.1:9"}})
+		_, err := customer.startForward(ctx, &Forward{Info: ForwardInfo{Proto: "udp", RAddr: listenAddr, LAddr: "127.0.0.1:9"}})
 		done <- err
 	}()
 	select {
@@ -73,11 +75,12 @@ func TestForwardLostCreateReplyRollsBackRemote(t *testing.T) {
 
 func TestForwardPeerDisconnectCancelsLifecycle(t *testing.T) {
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	nodeCtx, cancel := context.WithCancel(customer.ctx)
 	defer cancel()
 	customer.ctx = nodeCtx
 	customer.cancel = cancel
-	f := &Forward{Info: ForwardInfo{Proto: "udp", RAddr: "127.0.0.1:0", LAddr: "127.0.0.1:9"}}
+	f := &Forward{Info: ForwardInfo{Proto: "udp", RAddr: forwardTestUDPListenAddr(t), LAddr: "127.0.0.1:9"}}
 	id, err := customer.StartForward(f)
 	if err != nil {
 		t.Fatal(err)

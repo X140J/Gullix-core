@@ -30,6 +30,7 @@ func TestForwardStoppedIDCannotBeCreatedLate(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	info := &Info{ctx: ctx, Forwards: make(map[string]*Forward)}
+	info.authorized.Store(true)
 	handler := &jettyControlServer{info: info}
 	if _, err := handler.StopForward(ctx, &jetty_grpc.ForwardRespown{ForwardId: []byte("late-request")}); err != nil {
 		t.Fatal(err)
@@ -45,6 +46,7 @@ func TestForwardStoppedIDCannotBeCreatedLate(t *testing.T) {
 
 func TestForwardTCPContinuesAfterSetupAndStopsBothWays(t *testing.T) {
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +59,7 @@ func TestForwardTCPContinuesAfterSetupAndStopsBothWays(t *testing.T) {
 			destination <- c
 		}
 	}()
-	f := &Forward{Info: ForwardInfo{Proto: "tcp", LAddr: ln.Addr().String(), RAddr: "127.0.0.1:0"}}
+	f := &Forward{Info: ForwardInfo{Proto: "tcp", LAddr: ln.Addr().String(), RAddr: forwardTestListenAddr(t)}}
 	setupCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 	id, err := customer.startForward(setupCtx, f)
 	cancel()

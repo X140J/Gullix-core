@@ -175,18 +175,14 @@ func (m *NatInfoManager) connectAutoRelay(ctx context.Context, target string, re
 }
 
 // 只在拨号和注册期间绑定请求取消，成功的连接保持节点自身的生命周期。
-func (m *NatInfoManager) connectRelayIncoming(ctx context.Context, addr net.Addr) (*Info, error) {
-	return m.dialAndRegister(ctx, addr, nil)
-}
-
-func (m *NatInfoManager) dialAndRegister(ctx context.Context, addr net.Addr, path *relayPath) (*Info, error) {
+func (m *NatInfoManager) dialAndRegister(ctx context.Context, addr net.Addr, expectedKey string, path *relayPath) (*Info, error) {
 	conn, err := m.quicTransport.Dial(ctx, addr, m.Config.TlsConfig, m.Config.QuicConfig)
 	if err != nil {
 		return nil, err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.CloseWithError(0, "relay connection canceled") })
 	defer stop()
-	info, err := m.register(conn, 1, nil, path)
+	info, err := m.register(conn, 1, nil, expectedKey, path)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +218,7 @@ func (info *Info) requestStopForward(id string) error {
 }
 
 func (j *jettyControlServer) StopForward(_ context.Context, request *jetty_grpc.ForwardRespown) (*jetty_grpc.BaseRespown, error) {
-	if j.info == nil || request == nil || len(request.ForwardId) == 0 {
+	if j.info == nil || request == nil || len(request.ForwardId) == 0 || len(request.ForwardId) > 128 {
 		return nil, errors.New("无效的转发取消请求")
 	}
 	j.info.forwardSetupMu.Lock()

@@ -31,6 +31,7 @@ import (
 
 func TestForwardTCPHalfClosePreservesResponse(t *testing.T) {
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +53,7 @@ func TestForwardTCPHalfClosePreservesResponse(t *testing.T) {
 		}
 		serverDone <- err
 	}()
-	f := &Forward{Info: ForwardInfo{Proto: "tcp", LAddr: ln.Addr().String(), RAddr: "127.0.0.1:0"}}
+	f := &Forward{Info: ForwardInfo{Proto: "tcp", LAddr: ln.Addr().String(), RAddr: forwardTestListenAddr(t)}}
 	id, err := customer.StartForward(f)
 	if err != nil {
 		t.Fatal(err)
@@ -110,9 +111,10 @@ func (c *forwardDuringCreate) StartForward(ctx context.Context, r *jetty_grpc.Fo
 }
 func TestForwardAcceptsTrafficBeforeCreateReply(t *testing.T) {
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	echo := forwardTestUDP(t)
 	customer.grpcClient = &forwardDuringCreate{ControlServiceClient: customer.grpcClient, customer: customer, master: master, t: t}
-	id, err := customer.StartForward(&Forward{Info: ForwardInfo{Proto: "udp", LAddr: echo.LocalAddr().String(), RAddr: "127.0.0.1:0"}})
+	id, err := customer.StartForward(&Forward{Info: ForwardInfo{Proto: "udp", LAddr: echo.LocalAddr().String(), RAddr: forwardTestUDPListenAddr(t)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,8 +123,9 @@ func TestForwardAcceptsTrafficBeforeCreateReply(t *testing.T) {
 }
 func TestForwardReverseStopBeforeCreateReply(t *testing.T) {
 	customer, master := forwardTestLink(t)
+	permitTestForward(t, customer, master)
 	customer.grpcClient = &forwardDuringCreate{ControlServiceClient: customer.grpcClient, customer: customer, master: master, stop: true, t: t}
-	_, err := customer.StartForward(&Forward{Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: "127.0.0.1:0"}})
+	_, err := customer.StartForward(&Forward{Info: ForwardInfo{Proto: "udp", LAddr: "127.0.0.1:9", RAddr: forwardTestUDPListenAddr(t)}})
 	if err == nil {
 		t.Error("create published a forward canceled by reverse Stop")
 	}
